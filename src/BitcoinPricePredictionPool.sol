@@ -11,6 +11,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
  * @title BitcoinPricePredictionPool
  * @dev A contract for predicting Bitcoin price with a reward pool (upgradeable version)
  */
+
 contract BitcoinPricePredictionPool is
     Initializable,
     PausableUpgradeable,
@@ -100,12 +101,10 @@ contract BitcoinPricePredictionPool is
      * @param _initialPoolAmount Initial pool amount (in USDT's smallest unit)
      * @param _minBetAmount Minimum bet amount
      */
-    function initialize(
-        address _owner,
-        address _usdtToken,
-        uint256 _initialPoolAmount,
-        uint256 _minBetAmount
-    ) external initializer {
+    function initialize(address _owner, address _usdtToken, uint256 _initialPoolAmount, uint256 _minBetAmount)
+        external
+        initializer
+    {
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();

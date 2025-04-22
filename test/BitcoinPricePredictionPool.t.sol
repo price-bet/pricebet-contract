@@ -64,9 +64,9 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         (
             uint256 id,
-            ,  // startTime (unused)
-            ,  // endBettingTime (unused)
-            ,  // resultTime (unused)
+            , // startTime (unused)
+            , // endBettingTime (unused)
+            , // resultTime (unused)
             uint256 totalBets,
             uint256 totalBettors,
             BitcoinPricePredictionPool.RoundStatus status,
@@ -280,19 +280,19 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         // Verify no winners
         (
-            ,  // id (unused)
-            ,  // startTime (unused)
-            ,  // endBettingTime (unused)
-            ,  // resultTime_ (unused)
-            ,  // settleTime (unused)
-            ,  // totalBets (unused)
-            ,  // totalBettors (unused)
-            ,  // resultPrice_ (unused)
+            , // id (unused)
+            , // startTime (unused)
+            , // endBettingTime (unused)
+            , // resultTime_ (unused)
+            , // settleTime (unused)
+            , // totalBets (unused)
+            , // totalBettors (unused)
+            , // resultPrice_ (unused)
             bool hasWinner,
             uint256 winnerCount,
-            ,  // status (unused)
-            ,  // isLastRound (unused)
-            // isClosestMode (unused)
+            , // status (unused)
+            , // isLastRound (unused)
+                // isClosestMode (unused)
         ) = pool.rounds(1);
 
         assertFalse(hasWinner);
@@ -366,7 +366,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         pool.startNewRound();
 
         // Verify it's the last round
-        (, , , , , , , bool isLastRound,) = pool.getCurrentRound();
+        (,,,,,,, bool isLastRound,) = pool.getCurrentRound();
 
         assertTrue(isLastRound);
         // Note: isClosestMode will only be true if the previous round had no winners
@@ -393,7 +393,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         pool.placeBet(predictedPrice, address(0));
 
         // Verify bet was placed
-        (uint256 amount, ,, ) = pool.getUserBet(1, user1);
+        (uint256 amount,,,) = pool.getUserBet(1, user1);
         assertEq(amount, MIN_BET);
     }
 
