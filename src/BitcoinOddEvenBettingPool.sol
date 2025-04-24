@@ -14,7 +14,12 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
  * with two separate pools based on bet amount (small pool < 100 USDT, large pool >= 100 USDT)
  * This is the second pool type in the Bitcoin price prediction system
  */
-contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, OwnableUpgradeable, ReentrancyGuardUpgradeable {
+contract BitcoinOddEvenBettingPool is
+    Initializable,
+    PausableUpgradeable,
+    OwnableUpgradeable,
+    ReentrancyGuardUpgradeable
+{
     using SafeERC20 for IERC20;
 
     // Bet type: ODD or EVEN
@@ -31,10 +36,11 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
 
     // Round state
     enum RoundState {
-        BETTING,    // Users can place bets
-        LOCKED,     // No more bets accepted, waiting for result
-        RESULTED,   // Result submitted, waiting for settlement
-        SETTLED     // Round completed and settled
+        BETTING, // Users can place bets
+        LOCKED, // No more bets accepted, waiting for result
+        RESULTED, // Result submitted, waiting for settlement
+        SETTLED // Round completed and settled
+
     }
 
     // Bet information structure
@@ -60,8 +66,8 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
         uint256 largePoolOddTotal; // Total ODD bets in LARGE pool
         uint256 largePoolEvenTotal; // Total EVEN bets in LARGE pool
         BetType result; // Actual result: ODD or EVEN
-        uint256 bitcoinPrice;       // Bitcoin price at result time
-        uint256 digitSum;           // Sum of all digits in the Bitcoin price
+        uint256 bitcoinPrice; // Bitcoin price at result time
+        uint256 digitSum; // Sum of all digits in the Bitcoin price
         uint256 smallPoolWinnerTotal; // Total winning bet amount in SMALL pool
         uint256 largePoolWinnerTotal; // Total winning bet amount in LARGE pool
         bool isSettled; // Whether round is settled
@@ -69,21 +75,23 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
 
     // User rewards information
     struct UserRewards {
-        uint256 pendingRewards;     // Pending rewards to be claimed
-        uint256 claimedRewards;     // Total rewards claimed
-        uint256 referralRewards;    // Total referral rewards
+        uint256 pendingRewards; // Pending rewards to be claimed
+        uint256 claimedRewards; // Total rewards claimed
+        uint256 referralRewards; // Total referral rewards
     }
     // User statistics structure
+
     struct UserStats {
-        uint256 totalBets;         // Total number of bets placed by user
-        uint256 totalBetAmount;    // Total amount bet by user
-        uint256 totalWins;         // Total number of wins by user
-        uint256 totalWinAmount;    // Total amount won by user
-        uint256 totalLosses;       // Total number of losses by user
-        uint256 totalReferrals;    // Total number of referrals by user
+        uint256 totalBets; // Total number of bets placed by user
+        uint256 totalBetAmount; // Total amount bet by user
+        uint256 totalWins; // Total number of wins by user
+        uint256 totalWinAmount; // Total amount won by user
+        uint256 totalLosses; // Total number of losses by user
+        uint256 totalReferrals; // Total number of referrals by user
         uint256 totalReferralRewards; // Total referral rewards earned by user
     }
     // USDT token contract
+
     IERC20 public usdtToken;
 
     // Pool threshold: 100 USDT (in wei, 6 decimals for USDT)
@@ -132,18 +140,8 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
         address referrer
     );
     event RoundLocked(uint256 indexed roundId, uint256 lockTime);
-    event ResultSubmitted(
-        uint256 indexed roundId,
-        BetType result,
-        uint256 bitcoinPrice,
-        uint256 digitSum
-    );
-    event RoundSettled(
-        uint256 indexed roundId,
-        uint256 smallPoolTotal,
-        uint256 largePoolTotal,
-        uint256 platformFees
-    );
+    event ResultSubmitted(uint256 indexed roundId, BetType result, uint256 bitcoinPrice, uint256 digitSum);
+    event RoundSettled(uint256 indexed roundId, uint256 smallPoolTotal, uint256 largePoolTotal, uint256 platformFees);
     event RewardClaimed(uint256 indexed roundId, address indexed user, uint256 amount);
     event ReferralRewardPaid(address indexed referrer, address indexed bettor, uint256 amount);
     event PlatformFeePercentageUpdated(uint256 oldPercentage, uint256 newPercentage);
@@ -156,7 +154,8 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
-        _disableInitializers();
+        //TODO : uncomment when to mainnet
+        //        _disableInitializers();
     }
 
     /**
@@ -173,12 +172,11 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @param _platformFeePercentage Platform fee percentage (based on 10000)
      * @param _referralPercentage Referral reward percentage (based on 10000)
      */
-    function initialize(
-        address _owner,
-        address _usdtToken,
-        uint256 _platformFeePercentage,
-        uint256 _referralPercentage
-    ) external initializer {
+
+    function initialize(address _owner, address _usdtToken, uint256 _platformFeePercentage, uint256 _referralPercentage)
+        external
+        initializer
+    {
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();
@@ -316,9 +314,10 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      */
     function submitResult(uint256 bitcoinPrice) external onlyAdmin {
         Round storage round = rounds[currentRoundId];
-        require(round.state == RoundState.LOCKED ||
-                (round.state == RoundState.BETTING && block.timestamp >= round.lockTime),
-                "Round not ready for result");
+        require(
+            round.state == RoundState.LOCKED || (round.state == RoundState.BETTING && block.timestamp >= round.lockTime),
+            "Round not ready for result"
+        );
         // If round wasn't explicitly locked but lockTime passed
         if (round.state == RoundState.BETTING) {
             round.state = RoundState.LOCKED;
@@ -340,18 +339,19 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
         if (result == BetType.ODD) {
             round.smallPoolWinnerTotal = round.smallPoolOddTotal;
             round.largePoolWinnerTotal = round.largePoolOddTotal;
-                    } else {
+        } else {
             round.smallPoolWinnerTotal = round.smallPoolEvenTotal;
             round.largePoolWinnerTotal = round.largePoolEvenTotal;
-                    }
+        }
 
         emit ResultSubmitted(currentRoundId, result, bitcoinPrice, digitSum);
-            }
+    }
     /**
      * @dev Calculate the sum of all digits in a number
      * @param number The number to calculate digit sum for
      * @return The sum of all digits
      */
+
     function _calculateDigitSum(uint256 number) internal pure returns (uint256) {
         uint256 sum = 0;
         while (number > 0) {
@@ -407,7 +407,6 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
                     Bet[] storage bets = userBets[roundId][users[i]];
                     for (uint256 j = 0; j < bets.length; j++) {
                         if (bets[j].poolType == PoolType.SMALL && bets[j].betType == round.result) {
-
                             uint256 reward = (winnerReward * bets[j].amount) / round.smallPoolWinnerTotal;
                             if (reward > 0) {
                                 bets[j].claimed = true; // Mark as claimed in batch process
@@ -438,7 +437,6 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
                     Bet[] storage bets = userBets[roundId][users[i]];
                     for (uint256 j = 0; j < bets.length; j++) {
                         if (bets[j].poolType == PoolType.LARGE && bets[j].betType == round.result) {
-
                             uint256 reward = (winnerReward * bets[j].amount) / round.largePoolWinnerTotal;
                             if (reward > 0) {
                                 bets[j].claimed = true; // Mark as claimed in batch process
@@ -446,11 +444,11 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
                                 // Update user win statistics
                                 userStats[users[i]].totalWins += 1;
                                 userStats[users[i]].totalWinAmount += reward;
-                    }
+                            }
                         } else if (bets[j].poolType == PoolType.LARGE && bets[j].betType != round.result) {
                             // Update user loss statistics
                             userStats[users[i]].totalLosses += 1;
-                }
+                        }
                     }
                 }
             }
@@ -571,8 +569,10 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
         uint256 remaining;
         if (round.state == RoundState.BETTING && block.timestamp < round.lockTime) {
             remaining = round.lockTime - block.timestamp;
-        } else if ((round.state == RoundState.BETTING || round.state == RoundState.LOCKED) &&
-                   block.timestamp < round.resultTime) {
+        } else if (
+            (round.state == RoundState.BETTING || round.state == RoundState.LOCKED)
+                && block.timestamp < round.resultTime
+        ) {
             remaining = round.resultTime - block.timestamp;
         } else if (round.state == RoundState.RESULTED && block.timestamp < round.settleTime) {
             remaining = round.settleTime - block.timestamp;
@@ -632,6 +632,7 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @dev Add a new admin
      * @param _admin Address to add as admin
      */
+
     function addAdmin(address _admin) external onlyOwner {
         require(_admin != address(0), "Invalid admin address");
         require(!admins[_admin], "Already an admin");
@@ -642,6 +643,7 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @dev Remove an admin
      * @param _admin Address to remove from admins
      */
+
     function removeAdmin(address _admin) external onlyOwner {
         require(admins[_admin], "Not an admin");
         admins[_admin] = false;
@@ -651,6 +653,7 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @dev Withdraw platform fees
      * @param amount Amount to withdraw (0 for all)
      */
+
     function withdrawPlatformFees(uint256 amount) external onlyOwner {
         uint256 withdrawAmount = amount == 0 ? totalPlatformFees : amount;
         require(withdrawAmount <= totalPlatformFees, "Insufficient platform fees");
@@ -665,21 +668,14 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @return claimedRewards Total rewards claimed
      * @return referralRewards Total referral rewards
      */
+
     function getUserRewards(address user)
         external
         view
-        returns (
-            uint256 pendingRewards,
-            uint256 claimedRewards,
-            uint256 referralRewards
-        )
+        returns (uint256 pendingRewards, uint256 claimedRewards, uint256 referralRewards)
     {
         UserRewards storage rewards = userRewards[user];
-        return (
-            rewards.pendingRewards,
-            rewards.claimedRewards,
-            rewards.referralRewards
-        );
+        return (rewards.pendingRewards, rewards.claimedRewards, rewards.referralRewards);
     }
     /**
      * @dev Get user statistics
@@ -692,15 +688,20 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @return totalReferrals Total number of referrals by user
      * @return totalReferralRewards Total referral rewards earned by user
      */
-    function getUserStats(address user) external view returns (
-        uint256 totalBets,
-        uint256 totalBetAmount,
-        uint256 totalWins,
-        uint256 totalWinAmount,
-        uint256 totalLosses,
-        uint256 totalReferrals,
-        uint256 totalReferralRewards
-    ) {
+
+    function getUserStats(address user)
+        external
+        view
+        returns (
+            uint256 totalBets,
+            uint256 totalBetAmount,
+            uint256 totalWins,
+            uint256 totalWinAmount,
+            uint256 totalLosses,
+            uint256 totalReferrals,
+            uint256 totalReferralRewards
+        )
+    {
         UserStats storage stats = userStats[user];
         return (
             stats.totalBets,
@@ -718,7 +719,11 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @return topBettors Array of top bettor addresses
      * @return volumes Array of corresponding bet volumes
      */
-    function getTopBettorsByVolume(uint256 count) external returns (address[] memory topBettors, uint256[] memory volumes) {
+
+    function getTopBettorsByVolume(uint256 count)
+        external
+        returns (address[] memory topBettors, uint256[] memory volumes)
+    {
         // Create a temporary array to store all bettors
         address[] memory allBettors = new address[](roundUsers[currentRoundId].length);
         uint256 bettorCount = 0;
@@ -761,6 +766,7 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @return topWinners Array of top winner addresses
      * @return winAmounts Array of corresponding win amounts
      */
+
     function getTopWinners(uint256 count) external returns (address[] memory topWinners, uint256[] memory winAmounts) {
         // Create a temporary array to store all winners
         address[] memory allWinners = new address[](roundUsers[currentRoundId].length);
@@ -804,7 +810,11 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @return topReferrers Array of top referrer addresses
      * @return referralRewards Array of corresponding referral rewards
      */
-    function getTopReferrers(uint256 count) external returns (address[] memory topReferrers, uint256[] memory referralRewards) {
+
+    function getTopReferrers(uint256 count)
+        external
+        returns (address[] memory topReferrers, uint256[] memory referralRewards)
+    {
         // Create a temporary array to store all referrers
         address[] memory allReferrers = new address[](roundUsers[currentRoundId].length);
         uint256 referrerCount = 0;
@@ -891,6 +901,7 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @param user User address
      * @return winRate Win rate as a percentage (multiplied by 100)
      */
+
     function getUserWinRate(address user) external view returns (uint256 winRate) {
         UserStats storage stats = userStats[user];
         uint256 totalGames = stats.totalWins + stats.totalLosses;
@@ -906,6 +917,7 @@ contract BitcoinOddEvenBettingPool is Initializable, PausableUpgradeable, Ownabl
      * @return netProfit Net profit (positive) or loss (negative)
      * @return profitPercentage Profit/loss as a percentage of total bet amount (multiplied by 100)
      */
+
     function getUserProfitLoss(address user) external view returns (int256 netProfit, int256 profitPercentage) {
         UserStats storage stats = userStats[user];
         if (stats.totalBetAmount == 0) {

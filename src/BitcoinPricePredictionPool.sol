@@ -10,6 +10,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 /**
  * @title BitcoinPricePredictionPool
  * @dev A contract for predicting Bitcoin price with a reward pool (upgradeable version)
+ *      This version uses bookkeeping for all rewards; users must claim rewards themselves.
  */
 
 contract BitcoinPricePredictionPool is
@@ -35,6 +36,11 @@ contract BitcoinPricePredictionPool is
     // Reward distribution percentages
     uint256 public constant WINNER_PERCENTAGE = 70; // Winners get 70% of the pool
     uint256 public constant REFERRAL_PERCENTAGE = 5; // Referral reward is 5%
+    // Bookkeeping for rewards
+    mapping(address => uint256) public claimableWinnerReward; // Winner's claimable reward
+    mapping(address => uint256) public claimableWinnerReferralReward; // Winner's referrer reward
+    mapping(address => uint256) public claimableReferralBetReward; // Referral bet reward
+    uint256 public platformFee; // Accumulated platform fee
 
     // Round status enum
     enum RoundStatus {
@@ -65,11 +71,11 @@ contract BitcoinPricePredictionPool is
     struct Bet {
         uint256 amount; // Bet amount
         uint256 predictedPrice; // Predicted price
-        bool claimed; // Whether the reward has been claimed
+        bool claimed; // Whether the reward has been claimed (legacy, not used in new model)
         address referrer; // Referrer address
     }
 
-    // Mappings
+    // Mappings for rounds and bets
     mapping(uint256 => Round) public rounds; // Round ID => Round info
     mapping(uint256 => mapping(address => Bet)) public bets; // Round ID => User address => Bet info
     mapping(uint256 => mapping(uint256 => address[])) public priceToUsers; // Round ID => Predicted price => User addresses
@@ -84,14 +90,16 @@ contract BitcoinPricePredictionPool is
         uint256 indexed roundId, address indexed user, uint256 amount, uint256 predictedPrice, address referrer
     );
     event RoundResulted(uint256 indexed roundId, uint256 resultPrice, bool hasWinner, uint256 winnerCount);
-    event RewardClaimed(uint256 indexed roundId, address indexed user, uint256 amount, bool isWinner);
-    event ReferralRewardPaid(uint256 indexed roundId, address indexed referrer, address indexed bettor, uint256 amount);
+    event RewardBooked(uint256 indexed roundId, address indexed user, uint256 amount, string rewardType);
+    event RewardClaimed(address indexed user, uint256 amount);
     event PoolReplenished(uint256 amount, uint256 newBalance);
     event FinalRoundActivated(uint256 indexed roundId, uint256 activationTime);
+    event PlatformFeeClaimed(address indexed to, uint256 amount);
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
-        _disableInitializers();
+        //TODO : uncomment when to mainnet
+        //        _disableInitializers();
     }
 
     /**
@@ -119,7 +127,7 @@ contract BitcoinPricePredictionPool is
         minBetAmount = _minBetAmount;
         launchTimestamp = block.timestamp;
 
-        // Ensure the contract has enough USDT allowance
+        // Transfer initial pool from deployer to contract
         usdtToken.safeTransferFrom(msg.sender, address(this), initialPoolAmount);
         poolBalance = initialPoolAmount;
 
@@ -130,7 +138,7 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @dev Start a new prediction round
+     * @dev Start a new prediction round, only owner or contract can start.
      */
     function startNewRound() public {
         // Only the owner or the contract itself can start a new round
@@ -151,9 +159,9 @@ contract BitcoinPricePredictionPool is
         currentRoundId++;
 
         uint256 startTime = block.timestamp;
-        uint256 endBettingTime = startTime + 15 minutes; // 15 minutes for betting
-        uint256 resultTime = endBettingTime + 2 hours; // Result time is 2 hours after betting ends
-        uint256 settleTime = resultTime + 15 minutes; // Settlement time is 15 minutes after result
+        uint256 endBettingTime = startTime + 15 minutes;
+        uint256 resultTime = endBettingTime + 2 hours;
+        uint256 settleTime = resultTime + 15 minutes;
 
         // Check if approaching 200-day limit
         bool isLastRound = false;
@@ -186,8 +194,8 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @dev Place a bet
-     * @param _predictedPrice Predicted price (integer multiplied by 100)
+     * @dev Place a bet in the current round.
+     * @param _predictedPrice The predicted price (multiplied by 100)
      * @param _referrer Referrer address (zero address if no referrer)
      */
     function placeBet(uint256 _predictedPrice, address _referrer) external nonReentrant whenNotPaused {
@@ -223,15 +231,6 @@ contract BitcoinPricePredictionPool is
         round.totalBets += minBetAmount;
         round.totalBettors++;
         poolBalance += minBetAmount;
-
-        // If there's a referrer, handle the referral reward
-        if (_referrer != address(0)) {
-            uint256 referralReward = (minBetAmount * REFERRAL_PERCENTAGE) / 100;
-            if (referralReward > 0) {
-                usdtToken.safeTransfer(_referrer, referralReward);
-                emit ReferralRewardPaid(currentRoundId, _referrer, msg.sender, referralReward);
-            }
-        }
 
         emit BetPlaced(currentRoundId, msg.sender, minBetAmount, _predictedPrice, _referrer);
 
@@ -290,12 +289,9 @@ contract BitcoinPricePredictionPool is
             uint256 userPredictedPrice = bets[_roundId][bettor].predictedPrice;
 
             // Calculate difference
-            uint256 diff;
-            if (userPredictedPrice > _resultPrice) {
-                diff = userPredictedPrice - _resultPrice;
-            } else {
-                diff = _resultPrice - userPredictedPrice;
-            }
+            uint256 diff = userPredictedPrice > _resultPrice
+                ? userPredictedPrice - _resultPrice
+                : _resultPrice - userPredictedPrice;
 
             // Update closest value
             if (diff < closestDiff) {
@@ -309,68 +305,127 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @dev Claim reward
-     * @param _roundId Round ID
+     * @dev Settle and distribute rewards for a round according to Pool 1 scheme.
+     *      - 70% of the pool is distributed equally among all winners.
+     *      - Each winner's referrer (if exists) gets 5% of the pool (unique, no double counting).
+     *      - All referrers get 5% of the total bets they referred in this round.
+     *      - The remaining pool balance goes to the platform (accumulated as platformFee).
+     *      No tokens are transferred in this function; only bookkeeping.
+     * @param _roundId The round to settle and record rewards for.
      */
-    function claimReward(uint256 _roundId) external nonReentrant whenNotPaused {
+    function settleAndDistribute(uint256 _roundId) external onlyOwner nonReentrant {
         Round storage round = rounds[_roundId];
-        Bet storage userBet = bets[_roundId][msg.sender];
 
-        require(round.status == RoundStatus.RESULTED, "Round not resulted yet");
-        require(userBet.amount > 0, "No bet placed");
-        require(!userBet.claimed, "Already claimed");
+        require(round.status == RoundStatus.RESULTED, "Round not resulted");
+        require(round.totalBets > 0, "No bets to settle");
 
-        uint256 rewardAmount = 0;
-        bool isWinner = false;
+        uint256 pool = initialPoolAmount + round.totalBets;
+        // 1. Find all winners for this round
+        address[] memory winners = priceToUsers[_roundId][round.resultPrice];
+        uint256 winnerCount = winners.length;
+        require(winnerCount > 0, "No winners to distribute");
 
-        // Calculate reward
-        if (round.hasWinner) {
-            // Regular mode: exact match
-            if (userBet.predictedPrice == round.resultPrice) {
-                isWinner = true;
-                uint256 totalWinnerPool = (poolBalance * WINNER_PERCENTAGE) / 100;
-                rewardAmount = totalWinnerPool / round.winnerCount;
-            }
-        } else if (round.isLastRound && round.isClosestMode) {
-            // Last round closest mode
-            if (userBet.predictedPrice == closestPrice[_roundId]) {
-                isWinner = true;
-                uint256 totalWinnerPool = (poolBalance * WINNER_PERCENTAGE) / 100;
-                // Calculate how many people guessed the closest price
-                uint256 closestWinnerCount = 0;
-                address[] memory bettors = roundBettors[_roundId];
-                for (uint256 i = 0; i < bettors.length; i++) {
-                    if (bets[_roundId][bettors[i]].predictedPrice == closestPrice[_roundId]) {
-                        closestWinnerCount++;
+        // 2. Calculate winner reward: 70% of pool, split equally
+        uint256 winnerTotalReward = (pool * WINNER_PERCENTAGE) / 100;
+        uint256 winnerRewardEach = winnerTotalReward / winnerCount;
+        // 3. Record rewards for winners
+        for (uint256 i = 0; i < winnerCount; i++) {
+            claimableWinnerReward[winners[i]] += winnerRewardEach;
+            emit RewardBooked(_roundId, winners[i], winnerRewardEach, "Winner");
+        }
+
+        // 4. Each winner's referrer (if unique) gets 5% of pool
+        uint256 totalWinnerRefReward = 0;
+        address[] memory winnerReferrers = new address[](winnerCount);
+        for (uint256 i = 0; i < winnerCount; i++) {
+            winnerReferrers[i] = bets[_roundId][winners[i]].referrer;
+        }
+        for (uint256 i = 0; i < winnerCount; i++) {
+            address referrer = winnerReferrers[i];
+            if (referrer != address(0)) {
+                // Check if already paid
+                bool alreadyPaid = false;
+                for (uint256 j = 0; j < i; j++) {
+                    if (winnerReferrers[j] == referrer) {
+                        alreadyPaid = true;
+                        break;
                     }
                 }
-                rewardAmount = totalWinnerPool / closestWinnerCount;
+                if (!alreadyPaid) {
+                    uint256 refReward = (pool * REFERRAL_PERCENTAGE) / 100;
+                    claimableWinnerReferralReward[referrer] += refReward;
+                    totalWinnerRefReward += refReward;
+                    emit RewardBooked(_roundId, referrer, refReward, "WinnerReferral");
+                }
             }
         }
-
-        // Mark as claimed
-        userBet.claimed = true;
-
-        // If winner, pay the reward
-        if (isWinner && rewardAmount > 0) {
-            // Update pool balance
-            poolBalance -= rewardAmount;
-
-            // Transfer to user
-            usdtToken.safeTransfer(msg.sender, rewardAmount);
-
-            // If there's a referrer, pay referral reward
-            if (userBet.referrer != address(0)) {
-                uint256 referralReward = (rewardAmount * REFERRAL_PERCENTAGE) / 100;
-                if (referralReward > 0 && poolBalance >= referralReward) {
-                    poolBalance -= referralReward;
-                    usdtToken.safeTransfer(userBet.referrer, referralReward);
-                    emit ReferralRewardPaid(_roundId, userBet.referrer, msg.sender, referralReward);
+        // 5. All unique referrers and their total referred bets
+        address[] memory refAddrList = new address[](round.totalBettors);
+        uint256[] memory refBetSum = new uint256[](round.totalBettors);
+        uint256 uniqueRefCount = 0;
+        address[] memory bettors = roundBettors[_roundId];
+        for (uint256 i = 0; i < bettors.length; i++) {
+            address ref = bets[_roundId][bettors[i]].referrer;
+            uint256 amt = bets[_roundId][bettors[i]].amount;
+            if (ref != address(0)) {
+                bool found = false;
+                for (uint256 j = 0; j < uniqueRefCount; j++) {
+                    if (refAddrList[j] == ref) {
+                        refBetSum[j] += amt;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    refAddrList[uniqueRefCount] = ref;
+                    refBetSum[uniqueRefCount] = amt;
+                    uniqueRefCount++;
                 }
             }
         }
 
-        emit RewardClaimed(_roundId, msg.sender, rewardAmount, isWinner);
+        uint256 totalReferralRewards = 0;
+        for (uint256 i = 0; i < uniqueRefCount; i++) {
+            uint256 refReward = (refBetSum[i] * REFERRAL_PERCENTAGE) / 100;
+            if (refReward > 0) {
+                claimableReferralBetReward[refAddrList[i]] += refReward;
+                totalReferralRewards += refReward;
+                emit RewardBooked(_roundId, refAddrList[i], refReward, "ReferralBet");
+            }
+        }
+        // 6. Platform fee: remaining balance goes to platformFee
+        uint256 distributed = winnerTotalReward + totalWinnerRefReward + totalReferralRewards;
+        if (pool > distributed) {
+            uint256 fee = pool - distributed;
+            platformFee += fee;
+        }
+    }
+
+    /**
+     * @dev Users can claim all accumulated rewards (winner, winner referral, referral bet).
+     *      This function transfers the total available rewards to the user and resets their bookkeeping balances.
+     */
+    function claimAllRewards() external nonReentrant {
+        uint256 total = claimableWinnerReward[msg.sender] + claimableWinnerReferralReward[msg.sender]
+            + claimableReferralBetReward[msg.sender];
+        require(total > 0, "No rewards to claim");
+        claimableWinnerReward[msg.sender] = 0;
+        claimableWinnerReferralReward[msg.sender] = 0;
+        claimableReferralBetReward[msg.sender] = 0;
+        usdtToken.safeTransfer(msg.sender, total);
+        emit RewardClaimed(msg.sender, total);
+    }
+    /**
+     * @dev Platform owner claims accumulated platform fee.
+     * @param to Address to receive the platform fee.
+     */
+
+    function claimPlatformFee(address to) external onlyOwner nonReentrant {
+        require(platformFee > 0, "No platform fee");
+        uint256 fee = platformFee;
+        platformFee = 0;
+        usdtToken.safeTransfer(to, fee);
+        emit PlatformFeeClaimed(to, fee);
     }
 
     /**

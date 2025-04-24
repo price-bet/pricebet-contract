@@ -5,6 +5,10 @@ import "forge-std/Test.sol";
 import "../src/BitcoinPricePredictionPool.sol";
 import "./mocks/MockUSDT.sol";
 
+/**
+ * @title BitcoinPricePredictionPoolTest
+ * @dev Test cases for the bookkeeping & claim-based reward pool contract
+ */
 contract BitcoinPricePredictionPoolTest is Test {
     BitcoinPricePredictionPool public pool;
     MockUSDT public mockUSDT;
@@ -55,7 +59,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         mockUSDT.approve(address(pool), 100 * 10 ** 6);
     }
 
-    // Test initial contract state after deployment
+    /// @notice Test initial contract state after deployment
     function testInitialState() public view {
         assertEq(pool.poolBalance(), INITIAL_POOL);
         assertEq(pool.initialPoolAmount(), INITIAL_POOL);
@@ -82,7 +86,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertFalse(isClosestMode);
     }
 
-    // Test placing a bet without referrer
+    /// @notice Test placing a bet without referrer (bookkeeping mode)
     function testPlaceBet() public {
         uint256 predictedPrice = 8797656; // 87976.56
 
@@ -103,7 +107,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(userReferrer, address(0));
     }
 
-    // Test placing a bet with a referrer
+    /// @notice Test placing a bet with a referrer (referral reward is not distributed instantly in bookkeeping mode)
     function testPlaceBetWithReferrer() public {
         uint256 predictedPrice = 8797656; // 87976.56
 
@@ -112,9 +116,8 @@ contract BitcoinPricePredictionPoolTest is Test {
         vm.prank(user1);
         pool.placeBet(predictedPrice, referrer);
 
-        // Check referral reward
-        uint256 expectedReferralReward = (MIN_BET * 5) / 100; // 5% referral reward
-        assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + expectedReferralReward);
+        // In bookkeeping mode, referrer does not receive instant transfer
+        assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance);
 
         (uint256 amount, uint256 userPredictedPrice, bool claimed, address userReferrer) = pool.getUserBet(1, user1);
 
@@ -124,7 +127,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(userReferrer, referrer);
     }
 
-    // Test that a user cannot place multiple bets in the same round
+    /// @notice Test that a user cannot place multiple bets in the same round
     function testCannotPlaceBetTwice() public {
         uint256 predictedPrice = 8797656; // 87976.56
 
@@ -136,7 +139,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         pool.placeBet(predictedPrice, address(0));
     }
 
-    // Test that a user cannot refer themselves
+    /// @notice Test that a user cannot refer themselves
     function testCannotReferSelf() public {
         uint256 predictedPrice = 8797656; // 87976.56
 
@@ -145,41 +148,13 @@ contract BitcoinPricePredictionPoolTest is Test {
         pool.placeBet(predictedPrice, user1);
     }
 
-    // Test setting round result
-    function testSetRoundResult() public {
+    /// @notice Test setting round result and bookkeeping reward distribution
+    function testSettleAndDistributeAndClaim() public {
         uint256 predictedPrice1 = 8797656; // 87976.56
-        uint256 predictedPrice2 = 8797756; // 87977.56
-        uint256 resultPrice = 8797656; // 87976.56
+        uint256 predictedPrice2 = 8797656; // both users predict same price for multi-winner
+        uint256 resultPrice = 8797656; // correct price
 
-        // Place bets
-        vm.prank(user1);
-        pool.placeBet(predictedPrice1, address(0));
-
-        vm.prank(user2);
-        pool.placeBet(predictedPrice2, address(0));
-
-        // Fast forward to result time
-        (,,, uint256 resultTime,,,,,) = pool.getCurrentRound();
-
-        vm.warp(resultTime + 1);
-
-        // Set result
-        vm.prank(owner);
-        pool.setRoundResult(1, resultPrice);
-
-        // Verify round status
-        (,,,,,, BitcoinPricePredictionPool.RoundStatus status,,) = pool.getCurrentRound();
-
-        assertEq(uint256(status), uint256(BitcoinPricePredictionPool.RoundStatus.RESULTED));
-    }
-
-    // Test claiming rewards
-    function testClaimReward() public {
-        uint256 predictedPrice1 = 8797656; // 87976.56
-        uint256 predictedPrice2 = 8797756; // 87977.56
-        uint256 resultPrice = 8797656; // 87976.56
-
-        // Place bets
+        // Place bets with and without referrer
         vm.prank(user1);
         pool.placeBet(predictedPrice1, referrer);
 
@@ -195,72 +170,59 @@ contract BitcoinPricePredictionPoolTest is Test {
         vm.prank(owner);
         pool.setRoundResult(1, resultPrice);
 
-        // Record initial balances
-        uint256 user1InitialBalance = mockUSDT.balanceOf(user1);
-        uint256 referrerInitialBalance = mockUSDT.balanceOf(referrer);
+        // Settle and distribute rewards (bookkeeping)
 
-        // Claim reward
-        vm.prank(user1);
-        pool.claimReward(1);
-
-        // Calculate expected rewards
-        uint256 totalPool = INITIAL_POOL + MIN_BET * 2; // Initial pool + two bets
-        uint256 expectedWinnerPool = (totalPool * 70) / 100; // 70% for winners
-        uint256 expectedReferralReward = (expectedWinnerPool * 5) / 100; // 5% of winning amount for referrer
-
-        // Verify user1 received reward
-        assertEq(mockUSDT.balanceOf(user1), user1InitialBalance + expectedWinnerPool);
-
-        // Verify referrer received reward
-        assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + expectedReferralReward);
-    }
-
-    // Test reward distribution with multiple winners
-    function testMultipleWinners() public {
-        uint256 predictedPrice = 8797656; // 87976.56
-
-        // Two users predict the same price
-        vm.prank(user1);
-        pool.placeBet(predictedPrice, address(0));
-
-        vm.prank(user2);
-        pool.placeBet(predictedPrice, address(0));
-
-        // Fast forward to result time
-        (,,, uint256 resultTime,,,,,) = pool.getCurrentRound();
-
-        vm.warp(resultTime + 1);
-
-        // Set result
         vm.prank(owner);
-        pool.setRoundResult(1, predictedPrice);
+        pool.settleAndDistribute(1);
 
-        // Record initial balances
+        // Check claimable bookkeeping rewards before claim
+        uint256 totalPool = INITIAL_POOL + MIN_BET * 2;
+        uint256 winnerPool = (totalPool * 70) / 100;
+        uint256 winnerRewardEach = winnerPool / 2;
+        uint256 referrerReward = (totalPool * 5) / 100;
+        assertEq(pool.claimableWinnerReward(user1), winnerRewardEach);
+        assertEq(pool.claimableWinnerReward(user2), winnerRewardEach);
+        assertEq(pool.claimableWinnerReferralReward(referrer), referrerReward);
+        // User1 claims all rewards (winner)
         uint256 user1InitialBalance = mockUSDT.balanceOf(user1);
-        uint256 user2InitialBalance = mockUSDT.balanceOf(user2);
 
-        // Claim rewards
         vm.prank(user1);
-        pool.claimReward(1);
+        pool.claimAllRewards();
+        assertEq(mockUSDT.balanceOf(user1), user1InitialBalance + winnerRewardEach);
 
+        // User2 claims all rewards (winner, no referral)
+        uint256 user2InitialBalance = mockUSDT.balanceOf(user2);
         vm.prank(user2);
-        pool.claimReward(1);
+        pool.claimAllRewards();
+        assertEq(mockUSDT.balanceOf(user2), user2InitialBalance + winnerRewardEach);
 
-        // Calculate expected rewards
-        uint256 totalPool = INITIAL_POOL + MIN_BET * 2; // Initial pool + two bets
-        uint256 expectedWinnerPool = (totalPool * 70) / 100; // 70% for winners
-        uint256 expectedRewardPerWinner = expectedWinnerPool / 2; // Split equally
-
-        // Verify users received rewards
-        assertEq(mockUSDT.balanceOf(user1), user1InitialBalance + expectedRewardPerWinner);
-        assertEq(mockUSDT.balanceOf(user2), user2InitialBalance + expectedRewardPerWinner);
+        // Referrer claims referral reward
+        uint256 referrerInitialBalance = mockUSDT.balanceOf(referrer);
+        vm.prank(referrer);
+        pool.claimAllRewards();
+        assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + referrerReward);
     }
 
-    // Test rollover when no winners
-    function testNoWinnerRollover() public {
-        uint256 predictedPrice1 = 8797656; // 87976.56
-        uint256 predictedPrice2 = 8797756; // 87977.56
-        uint256 resultPrice = 8797856; // 87978.56
+    /// @notice Test that only owner can call settleAndDistribute and platform fee claim
+    function testOnlyOwnerSettleAndClaimFee() public {
+        // Try to call settleAndDistribute as non-owner
+        vm.expectRevert("Ownable: caller is not the owner");
+        vm.prank(user1);
+
+        pool.settleAndDistribute(1);
+
+        // Try to claim platform fee as non-owner
+        vm.expectRevert("Ownable: caller is not the owner");
+
+        vm.prank(user1);
+        pool.claimPlatformFee(user1);
+    }
+
+    /// @notice Test that platform fee accumulates and can be claimed by owner
+    function testPlatformFeeClaim() public {
+        uint256 predictedPrice1 = 8797656;
+        uint256 predictedPrice2 = 8797656;
+        uint256 resultPrice = 8797656;
 
         // Place bets
         vm.prank(user1);
@@ -269,46 +231,29 @@ contract BitcoinPricePredictionPoolTest is Test {
         vm.prank(user2);
         pool.placeBet(predictedPrice2, address(0));
 
-        // Fast forward to result time
+        // Fast forward to result time and settle
         (,,, uint256 resultTime,,,,,) = pool.getCurrentRound();
 
         vm.warp(resultTime + 1);
 
-        // Set result
         vm.prank(owner);
         pool.setRoundResult(1, resultPrice);
+        vm.prank(owner);
+        pool.settleAndDistribute(1);
 
-        // Verify no winners
-        (
-            , // id (unused)
-            , // startTime (unused)
-            , // endBettingTime (unused)
-            , // resultTime_ (unused)
-            , // settleTime (unused)
-            , // totalBets (unused)
-            , // totalBettors (unused)
-            , // resultPrice_ (unused)
-            bool hasWinner,
-            uint256 winnerCount,
-            , // status (unused)
-            , // isLastRound (unused)
-                // isClosestMode (unused)
-        ) = pool.rounds(1);
+        // Calculate expected platform fee
+        uint256 totalPool = INITIAL_POOL + MIN_BET * 2;
+        uint256 distributed = ((totalPool * 70) / 100) + ((totalPool * 5) / 100); // winner + winnerReferral
+        uint256 platformFee = totalPool - distributed;
 
-        assertFalse(hasWinner);
-        assertEq(winnerCount, 0);
-
-        // Verify pool balance remains unchanged
-        assertEq(pool.poolBalance(), INITIAL_POOL + MIN_BET * 2);
-
-        // Fast forward to next round
-        vm.warp(resultTime + 30 minutes);
-
-        // Verify new round has started
-        assertEq(pool.currentRoundId(), 2);
+        // Owner claims platform fee
+        uint256 ownerInitialBalance = mockUSDT.balanceOf(owner);
+        vm.prank(owner);
+        pool.claimPlatformFee(owner);
+        assertEq(mockUSDT.balanceOf(owner), ownerInitialBalance + platformFee);
     }
 
-    // Test replenishing the pool
+    /// @notice Test replenishing the pool
     function testReplenishPool() public {
         uint256 replenishAmount = 1000 * 10 ** 6; // 1000 USDT
         uint256 initialBalance = pool.poolBalance();
@@ -321,7 +266,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(pool.poolBalance(), initialBalance + replenishAmount);
     }
 
-    // Test changing minimum bet amount
+    /// @notice Test changing minimum bet amount
     function testSetMinBetAmount() public {
         uint256 newMinBet = 2 * 10 ** 6; // 2 USDT
 
@@ -331,7 +276,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(pool.minBetAmount(), newMinBet);
     }
 
-    // Test canceling the current round
+    /// @notice Test canceling the current round and refund
     function testCancelCurrentRound() public {
         uint256 predictedPrice = 8797656; // 87976.56
 
@@ -372,7 +317,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         // Note: isClosestMode will only be true if the previous round had no winners
     }
 
-    // Test pause and unpause functionality
+    /// @notice Test pause and unpause functionality
     function testPauseAndUnpause() public {
         // Test pause and unpause functionality
         vm.prank(owner);
@@ -412,7 +357,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         pool.pause();
     }
 
-    // Test contract run days calculation
+    /// @notice Test contract run days calculation
     function testContractRunDays() public {
         vm.warp(block.timestamp + 10 days);
         assertEq(pool.getContractRunDays(), 10);
