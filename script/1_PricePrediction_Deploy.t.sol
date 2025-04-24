@@ -14,12 +14,12 @@ contract DeployScript is Script {
         // Allow customization of these parameters via environment variables, with defaults if not set
         uint256 initialPoolAmount = vm.envUint("INITIAL_POOL_AMOUNT");
         if (initialPoolAmount == 0) {
-            initialPoolAmount = 2000 * 10**6; // Default: 2000 USDT (6 decimals)
+            initialPoolAmount = 2000 * 10 ** 6; // Default: 2000 USDT (6 decimals)
         }
 
         uint256 minBetAmount = vm.envUint("MIN_BET_AMOUNT");
         if (minBetAmount == 0) {
-            minBetAmount = 1 * 10**6; // Default: 1 USDT (6 decimals)
+            minBetAmount = 1 * 10 ** 6; // Default: 1 USDT (6 decimals)
         }
 
         console.log("Deployment Configuration:");
