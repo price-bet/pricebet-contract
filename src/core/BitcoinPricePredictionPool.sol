@@ -9,8 +9,9 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 /**
  * @title BitcoinPricePredictionPool
- * @dev A contract for predicting Bitcoin price with a reward pool (upgradeable version)
+ * @dev A contract for predicting Bitcoin price with a reward pool (upgradeable version).
  *      Supports batch betting: each user can place up to maxBetsPerRound bets per round, each with 1u amount.
+ *      Provides round and pool statistics interfaces for frontend/statistical use.
  */
 
 contract BitcoinPricePredictionPool is
@@ -534,7 +535,7 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @dev Get current round information
+     * @dev Get current round information.
      * @return id Round ID
      * @return startTime Round start time
      * @return endBettingTime End of betting period
@@ -575,7 +576,7 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @dev Get all bets of a user in a round
+     * @dev Get all bets of a user in a round.
      * @param _roundId Round ID
      * @param _user User address
      * @return betsArray Array of user's bets
@@ -585,7 +586,7 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @dev Check if the contract is nearing the 200-day deadline
+     * @dev Check if the contract is nearing the 200-day deadline.
      * @return Whether nearing deadline
      */
     function isNearingDeadline() external view returns (bool) {
@@ -593,7 +594,7 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @dev Get the number of days the contract has been running
+     * @dev Get the number of days the contract has been running.
      * @return Number of days
      */
     function getContractRunDays() external view returns (uint256) {
@@ -601,7 +602,7 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @dev Get the number of bettors for a specific round
+     * @dev Get the number of bettors for a specific round.
      * @param _roundId Round ID
      * @return Number of bettors
      */
@@ -610,12 +611,40 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @dev Get the number of bettors for a specific price
+     * @dev Get the number of bettors for a specific price.
      * @param _roundId Round ID
      * @param _price Predicted price
      * @return Number of bettors
      */
     function getPriceBettorCount(uint256 _roundId, uint256 _price) external view returns (uint256) {
         return priceToUsers[_roundId][_price].length;
+    }
+    /**
+     * @dev Get overall pool statistics for frontend/statistical use.
+     * @return poolTotalBalance Current pool balance (including initialPoolAmount and all bets)
+     * @return totalPlatformFee Total platform fee accumulated
+     * @return runningDays Number of days since contract launch
+     * @return minBetAmount_ Current minimum bet amount
+     * @return maxBetsPerRound_ Current max bets per user per round
+     */
+
+    function getPoolStatistics()
+        external
+        view
+        returns (
+            uint256 poolTotalBalance,
+            uint256 totalPlatformFee,
+            uint256 runningDays,
+            uint256 minBetAmount_,
+            uint256 maxBetsPerRound_
+        )
+    {
+        return (
+            poolBalance,
+            platformFee,
+            (block.timestamp - launchTimestamp) / SECONDS_PER_DAY,
+            minBetAmount,
+            maxBetsPerRound
+        );
     }
 }

@@ -2,9 +2,15 @@
 pragma solidity ^0.8.19;
 
 import "forge-std/Test.sol";
-import "../src/BitcoinOddEvenBettingPool.sol";
+import "../src/core/BitcoinOddEvenBettingPool.sol";
 import "./mocks/MockUSDT.sol";
 
+/**
+ * @title OddEvenBettingPoolTest
+ * @dev Test contract for BitcoinOddEvenBettingPool.
+ *      Uses Foundry's Test framework and a mock USDT token.
+ *      Covers all major features: placing bets, referrals, round state, rewards, admin, pausing, and more.
+ */
 contract OddEvenBettingPoolTest is Test {
     BitcoinOddEvenBettingPool public pool;
     MockUSDT public mockUSDT;
@@ -17,7 +23,7 @@ contract OddEvenBettingPoolTest is Test {
     address public user3 = address(4);
     address public referrer = address(5);
 
-    // Constants
+    // Constants for testing
     uint256 public constant POOL_THRESHOLD = 100 * 10 ** 6; // 100 USDT with 6 decimals
     uint256 public constant PLATFORM_FEE_PERCENTAGE = 500; // 5%
     uint256 public constant REFERRAL_PERCENTAGE = 500; // 5%
@@ -26,6 +32,14 @@ contract OddEvenBettingPoolTest is Test {
     uint256 public constant PERCENTAGE_DENOMINATOR = 10000; // 100%
     uint256 public constant WINNER_PERCENTAGE = 9000; // 90%
 
+    /**
+     * @dev Sets up the test environment:
+     * - Deploys mock USDT token
+     * - Deploys and initializes the betting pool contract
+     * - Adds admin
+     * - Mints USDT to test users
+     * - Approves pool to spend USDT for each user
+     */
     function setUp() public {
         // Deploy with owner account
         vm.startPrank(owner);
@@ -60,7 +74,9 @@ contract OddEvenBettingPoolTest is Test {
         mockUSDT.approve(address(pool), type(uint256).max);
     }
 
-    // Test initial contract state after deployment
+    /**
+     * @dev Tests initial contract state after deployment.
+     */
     function testInitialization() public view {
         assertEq(pool.owner(), owner);
         assertEq(address(pool.usdtToken()), address(mockUSDT));
@@ -90,7 +106,9 @@ contract OddEvenBettingPoolTest is Test {
         assertTrue(timeRemaining > 0);
     }
 
-    // Test placing a bet without referrer
+    /**
+     * @dev Tests placing a bet without referrer.
+     */
     function testPlaceBet() public {
         vm.prank(user1);
         pool.placeBet(BitcoinOddEvenBettingPool.BetType.ODD, SMALL_BET_AMOUNT, address(0));
@@ -123,7 +141,9 @@ contract OddEvenBettingPoolTest is Test {
         assertEq(largePoolEvenTotal, 0);
     }
 
-    // Test placing a bet with a referrer
+    /**
+     * @dev Tests placing a bet with a referrer.
+     */
     function testPlaceBetWithReferrer() public {
         // Get referrer's rewards before
         (uint256 pendingRewardsBefore,,) = pool.getUserRewards(referrer);
@@ -143,14 +163,18 @@ contract OddEvenBettingPoolTest is Test {
         assertEq(bets[0].referrer, referrer);
     }
 
-    // Test that a user cannot refer themselves
+    /**
+     * @dev Tests that a user cannot refer themselves.
+     */
     function testCannotSelfRefer() public {
         vm.expectRevert("Cannot refer yourself");
         vm.prank(user1);
         pool.placeBet(BitcoinOddEvenBettingPool.BetType.ODD, SMALL_BET_AMOUNT, user1);
     }
 
-    // Test that betting is not allowed after lock time
+    /**
+     * @dev Tests that betting is not allowed after lock time.
+     */
     function testCannotPlaceBetAfterLockTime() public {
         // Get current round info
         (,, uint256 lockTime,,,,,,,) = pool.getCurrentRound();
@@ -164,7 +188,9 @@ contract OddEvenBettingPoolTest is Test {
         pool.placeBet(BitcoinOddEvenBettingPool.BetType.ODD, SMALL_BET_AMOUNT, address(0));
     }
 
-    // Test locking a round
+    /**
+     * @dev Tests locking a round by owner.
+     */
     function testLockRound() public {
         vm.prank(owner);
         pool.lockRound();
@@ -173,7 +199,9 @@ contract OddEvenBettingPoolTest is Test {
         (,,,, BitcoinOddEvenBettingPool.RoundState state,,,,,) = pool.getCurrentRound();
         assertEq(uint256(state), uint256(BitcoinOddEvenBettingPool.RoundState.LOCKED));
     }
-    // Test that admin can lock a round
+    /**
+     * @dev Tests that admin can lock a round.
+     */
 
     function testAdminCanLockRound() public {
         vm.prank(admin);
@@ -184,14 +212,18 @@ contract OddEvenBettingPoolTest is Test {
         assertEq(uint256(state), uint256(BitcoinOddEvenBettingPool.RoundState.LOCKED));
     }
 
-    // Test that non-admin cannot lock a round
+    /**
+     * @dev Tests that non-admin cannot lock a round.
+     */
     function testNonAdminCannotLockRound() public {
         vm.prank(user1);
         vm.expectRevert("Caller is not admin");
         pool.lockRound();
     }
 
-    // Test submitting result for a round with Bitcoin price
+    /**
+     * @dev Tests submitting result for a round with a given Bitcoin price.
+     */
     function testSubmitResult() public {
         // Place bets
         vm.prank(user1);
@@ -213,7 +245,7 @@ contract OddEvenBettingPoolTest is Test {
         // Warp to after result time
         vm.warp(resultTime + 1);
 
-        // Bitcoin price with odd digit sum: 65432 (sum = 20, even)
+        // Bitcoin price with even digit sum: 65432 (sum = 20)
         uint256 bitcoinPrice = 65432 * 10 ** 2; // With 2 decimals precision
         // Submit result
         vm.prank(owner);

@@ -10,9 +10,9 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 
 /**
  * @title BitcoinOddEvenBettingPool
- * @dev A contract for betting on the odd/even outcome of Bitcoin price digits sum
- * with two separate pools based on bet amount (small pool < 100 USDT, large pool >= 100 USDT)
- * This is the second pool type in the Bitcoin price prediction system
+ * @dev A contract for betting on the odd/even outcome of Bitcoin price digits sum.
+ *      All bets are pooled in the contract (collective pool), and users must claim their rewards themselves.
+ *      The contract supports referral rewards and platform fees, both deducted at settlement and accumulated in the contract.
  */
 contract BitcoinOddEvenBettingPool is
     Initializable,
@@ -37,9 +37,9 @@ contract BitcoinOddEvenBettingPool is
     // Round state
     enum RoundState {
         BETTING, // Users can place bets
-        LOCKED, // No more bets accepted, waiting for result
+        LOCKED, // Bets are locked, waiting for result
         RESULTED, // Result submitted, waiting for settlement
-        SETTLED // Round completed and settled
+        SETTLED // Round settled, users can claim rewards
 
     }
 
@@ -57,7 +57,7 @@ contract BitcoinOddEvenBettingPool is
     struct Round {
         uint256 id; // Round ID
         uint256 startTime; // Round start timestamp
-        uint256 lockTime; // Round lock timestamp
+        uint256 lockTime; // Betting lock timestamp
         uint256 resultTime; // Result announcement timestamp
         uint256 settleTime; // Settlement time
         RoundState state; // Current round state
@@ -75,9 +75,9 @@ contract BitcoinOddEvenBettingPool is
 
     // User rewards information
     struct UserRewards {
-        uint256 pendingRewards; // Pending rewards to be claimed
-        uint256 claimedRewards; // Total rewards claimed
-        uint256 referralRewards; // Total referral rewards
+        uint256 pendingRewards; // Pending rewards to be claimed by user
+        uint256 claimedRewards; // Total rewards claimed by user
+        uint256 referralRewards; // Total referral rewards earned
     }
     // User statistics structure
 
@@ -97,10 +97,10 @@ contract BitcoinOddEvenBettingPool is
     // Pool threshold: 100 USDT (in wei, 6 decimals for USDT)
     uint256 public constant POOL_THRESHOLD = 100 * 10 ** 6;
 
-    // Platform fee percentage (5% = 500)
+    // Platform fee percentage (e.g. 5% = 500)
     uint256 public platformFeePercentage;
 
-    // Referral reward percentage (5% = 500)
+    // Referral reward percentage (e.g. 5% = 500)
     uint256 public referralPercentage;
     // Percentage denominator (10000 = 100%)
     uint256 public constant PERCENTAGE_DENOMINATOR = 10000;
@@ -120,16 +120,17 @@ contract BitcoinOddEvenBettingPool is
 
     // Mapping of round users: roundId => users[]
     mapping(uint256 => address[]) public roundUsers;
-    // Mapping of user rewards
+
+    // Mapping of user rewards (including pending and referral rewards)
     mapping(address => UserRewards) public userRewards;
     // Mapping of admin addresses
     mapping(address => bool) public admins;
-    // Total platform fees collected
+    // Total platform fees collected (can be withdrawn by owner)
     uint256 public totalPlatformFees;
     // Mapping of user statistics
     mapping(address => UserStats) private userStats;
 
-    // Events
+    // -------- EVENTS --------
     event RoundCreated(uint256 indexed roundId, uint256 startTime, uint256 lockTime, uint256 resultTime);
     event BetPlaced(
         uint256 indexed roundId,
@@ -198,8 +199,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Create a new betting round
-     * Each round has a betting period, followed by result time
+     * @dev Internal function to create a new betting round.
+     *      Each round has a betting period, followed by result and settlement.
      */
     function _createNewRound() internal {
         currentRoundId++;
@@ -221,7 +222,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Place a bet on odd or even outcome of Bitcoin price digits sum
+     * @dev Place a bet on odd or even outcome of Bitcoin price digits sum.
+     *      Funds are transferred to the contract pool; users must claim rewards later if they win.
      * @param betType Bet type: 0=ODD, 1=EVEN
      * @param amount Bet amount in USDT
      * @param referrer Referrer address (zero address if no referrer)
@@ -241,7 +243,7 @@ contract BitcoinOddEvenBettingPool is
         // Determine pool type based on bet amount
         PoolType poolType = amount < POOL_THRESHOLD ? PoolType.SMALL : PoolType.LARGE;
 
-        // Transfer USDT from user to contract
+        // Transfer USDT from user to contract (collective pool)
         usdtToken.safeTransferFrom(msg.sender, address(this), amount);
 
         // Record the bet
@@ -295,8 +297,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Lock the current round, preventing further bets
-     * Can be called by admin or automatically when lockTime is reached
+     * @dev Lock the current round, preventing further bets.
+     *      Can be called by admin or automatically when lockTime is reached.
      */
     function lockRound() external onlyAdmin {
         Round storage round = rounds[currentRoundId];
@@ -309,7 +311,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Submit the result for the current round based on Bitcoin price
+     * @dev Submit the result for the current round based on Bitcoin price.
+     *      This can only be done after the round is locked.
      * @param bitcoinPrice Bitcoin price at result time
      */
     function submitResult(uint256 bitcoinPrice) external onlyAdmin {
@@ -347,7 +350,7 @@ contract BitcoinOddEvenBettingPool is
         emit ResultSubmitted(currentRoundId, result, bitcoinPrice, digitSum);
     }
     /**
-     * @dev Calculate the sum of all digits in a number
+     * @dev Calculate the sum of all digits in a number.
      * @param number The number to calculate digit sum for
      * @return The sum of all digits
      */
@@ -362,7 +365,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Settle the current round, distribute rewards, and create a new round
+     * @dev Settle the current round, distribute rewards, and create a new round.
+     *      Rewards are credited to users' pendingRewards, not transferred directly.
      */
     function settleRound() external onlyAdmin {
         Round storage round = rounds[currentRoundId];
@@ -388,7 +392,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Distribute rewards for a specific round
+     * @dev Distribute rewards for a specific round.
+     *      Only credits pendingRewards, users must claim manually.
      * @param roundId Round ID to distribute rewards for
      */
     function _distributeRewards(uint256 roundId) internal {
@@ -431,7 +436,6 @@ contract BitcoinOddEvenBettingPool is
 
             uint256 winnerReward = (largePoolTotal * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
             if (round.largePoolWinnerTotal > 0) {
-                // Distribute to winners in large pool
                 address[] memory users = roundUsers[roundId];
                 for (uint256 i = 0; i < users.length; i++) {
                     Bet[] storage bets = userBets[roundId][users[i]];
@@ -441,12 +445,10 @@ contract BitcoinOddEvenBettingPool is
                             if (reward > 0) {
                                 bets[j].claimed = true; // Mark as claimed in batch process
                                 userRewards[users[i]].pendingRewards += reward;
-                                // Update user win statistics
                                 userStats[users[i]].totalWins += 1;
                                 userStats[users[i]].totalWinAmount += reward;
                             }
                         } else if (bets[j].poolType == PoolType.LARGE && bets[j].betType != round.result) {
-                            // Update user loss statistics
                             userStats[users[i]].totalLosses += 1;
                         }
                     }
@@ -456,7 +458,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Claim all pending rewards for a user
+     * @dev Claim all pending rewards for a user.
+     *      Users must call this to receive their winnings and referral rewards.
      */
     function claimRewards() external nonReentrant whenNotPaused {
         uint256 pendingAmount = userRewards[msg.sender].pendingRewards;
