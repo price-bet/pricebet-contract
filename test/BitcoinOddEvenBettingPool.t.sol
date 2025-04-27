@@ -2,7 +2,7 @@
 pragma solidity ^0.8.19;
 
 import "forge-std/Test.sol";
-import "../src/BitcoinOddEvenBettingPool.sol";
+import "../src/core/BitcoinOddEvenBettingPool.sol";
 import "./mocks/MockUSDT.sol";
 
 /**

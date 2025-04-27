@@ -2,7 +2,7 @@
 pragma solidity ^0.8.19;
 
 import "forge-std/Script.sol";
-import "../src/BitcoinOddEvenBettingPool.sol";
+import "../src/core/BitcoinOddEvenBettingPool.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 contract DeployScript is Script {

@@ -2,7 +2,7 @@
 pragma solidity ^0.8.19;
 
 import "forge-std/Script.sol";
-import "../src/BitcoinPricePredictionPool.sol";
+import "../src/core/BitcoinPricePredictionPool.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 contract SetRoundResultScript is Script {
