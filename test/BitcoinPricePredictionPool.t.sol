@@ -2,28 +2,42 @@
 pragma solidity ^0.8.19;
 
 import "forge-std/Test.sol";
+import "../src/core/Vault.sol";
 import "../src/core/BitcoinPricePredictionPool.sol";
+import {BitcoinPricePredictionPoolStorage} from "../src/storage/BitcoinPricePredictionPoolStorage.sol";
 import "./mocks/MockUSDT.sol";
 
 /**
  * @title BitcoinPricePredictionPoolTest
- * @dev Test cases for the batch betting & claim-based reward pool contract
+ * @dev Test cases for the batch betting & claim-based reward pool contract.
+ *      All functions are fully commented in English for clarity and maintainability.
  */
 contract BitcoinPricePredictionPoolTest is Test {
     BitcoinPricePredictionPool public pool;
     MockUSDT public mockUSDT;
 
+    // Test accounts
     address public owner = address(1);
     address public user1 = address(2);
     address public user2 = address(3);
     address public user3 = address(4);
     address public referrer = address(5);
 
-    uint256 public constant INITIAL_POOL = 2000 * 10 ** 6; // 2000 USDT with 6 decimals
-    uint256 public constant MIN_BET = 1 * 10 ** 6; // 1 USDT with 6 decimals
+    // Constants for testing
+    uint256 public constant INITIAL_POOL = 2000 * 10 ** 6; // 2000 USDT (6 decimals)
+    uint256 public constant MIN_BET = 1 * 10 ** 6; // 1 USDT (6 decimals)
+    uint256 public constant ROUND_DURATION = 30 minutes; // Example round duration
 
+    /**
+     * @dev Sets up the test environment:
+     * - Deploys mock USDT token
+     * - Deploys and initializes the prediction pool contract
+     * - Mints USDT to owner and test users
+     * - Approves pool to spend USDT for each user
+     */
     function setUp() public {
         vm.startPrank(owner);
+        Vault vault = new Vault();
 
         // Deploy mock USDT token
         mockUSDT = new MockUSDT("Tether USD", "USDT", 6);
@@ -37,8 +51,8 @@ contract BitcoinPricePredictionPoolTest is Test {
         // Approve USDT for the contract
         mockUSDT.approve(address(pool), INITIAL_POOL);
 
-        // Initialize the pool with correct parameter order
-        pool.initialize(owner, address(mockUSDT), INITIAL_POOL, MIN_BET);
+        // Initialize the pool with correct parameter order and count
+        pool.initialize(owner, address(vault), address(mockUSDT), INITIAL_POOL, MIN_BET);
 
         vm.stopPrank();
 
@@ -73,7 +87,7 @@ contract BitcoinPricePredictionPoolTest is Test {
             , // resultTime (unused)
             uint256 totalBets,
             uint256 totalBetCount,
-            BitcoinPricePredictionPool.RoundStatus status,
+            uint8 status,
             bool isLastRound,
             bool isClosestMode
         ) = pool.getCurrentRound();
@@ -81,7 +95,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(id, 1);
         assertEq(totalBets, 0);
         assertEq(totalBetCount, 0);
-        assertEq(uint256(status), uint256(BitcoinPricePredictionPool.RoundStatus.BETTING));
+        assertEq(uint256(status), uint256(BitcoinPricePredictionPoolStorage.RoundStatus.BETTING));
         assertFalse(isLastRound);
         assertFalse(isClosestMode);
     }
@@ -130,8 +144,8 @@ contract BitcoinPricePredictionPoolTest is Test {
             assertEq(userBets[i].referrer, address(0));
         }
     }
-    /// @notice Test placing bets with a referrer
 
+    /// @notice Test placing bets with a referrer
     function testPlaceBetsWithReferrer() public {
         uint256[] memory prices = new uint256[](2);
         prices[0] = 8797656;
@@ -209,7 +223,6 @@ contract BitcoinPricePredictionPoolTest is Test {
         pool.setRoundResult(1, resultPrice);
 
         // Settle and distribute bookkeeping rewards
-
         vm.prank(owner);
         pool.settleAndDistribute(1);
 
@@ -222,9 +235,9 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(pool.claimableWinnerReward(user1), winnerRewardEach);
         assertEq(pool.claimableWinnerReward(user2), winnerRewardEach);
         assertEq(pool.claimableWinnerReferralReward(referrer), referrerReward);
+
         // User1 claims all rewards (winner)
         uint256 user1InitialBalance = mockUSDT.balanceOf(user1);
-
         vm.prank(user1);
         pool.claimAllRewards();
         assertEq(mockUSDT.balanceOf(user1), user1InitialBalance + winnerRewardEach);
@@ -247,7 +260,6 @@ contract BitcoinPricePredictionPoolTest is Test {
         // Only owner can call settleAndDistribute
         vm.expectRevert(); // Accept any revert, matches custom error or string
         vm.prank(user1);
-
         pool.settleAndDistribute(1);
 
         // Only owner can claim platform fee

@@ -5,7 +5,6 @@ pragma solidity ^0.8.19;
 /// @notice Interface for a Vault contract handling user bet deposits, withdrawals, and balance management.
 /// @dev This interface specifies the required functions for interacting with a bet vault, where each vault manages a specific ERC20 token.
 interface IVault {
-
     /// @notice Withdraws a specified amount of bet tokens from the vault for a user.
     /// @param withdrawer The address of the user whose bet balance will be reduced.
     /// @param recipient The address that will receive the withdrawn bet tokens.
@@ -34,4 +33,10 @@ interface IVault {
     /// @return The amount of tokens currently held in the vault.
     function getConsumedTvl() external returns (uint256);
 
+    /**
+     * @dev Get vault's token balance.
+     * @param token Address of the ERC20 token.
+     * @return Token balance.
+     */
+    function getBalance(address token) external view returns (uint256);
 }

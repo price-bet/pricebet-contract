@@ -13,7 +13,6 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 /// @notice Implementation of IVault, used to store user bet tokens. Each Vault is unique to an
 /// underlying token and is controlled by a PoolManager.
 contract Vault is Initializable, VaultStorage, IVault {
-
     using SafeERC20 for IERC20;
 
     /// @dev Address of the PoolManager contract that controls this vault.
@@ -109,7 +108,6 @@ contract Vault is Initializable, VaultStorage, IVault {
         emit BetUnlocked(user, amount);
     }
 
-
     /// @inheritdoc IVault
     function getTvlLimit() external view returns (uint256) {
         return tvlLimit;
@@ -118,5 +116,14 @@ contract Vault is Initializable, VaultStorage, IVault {
     /// @inheritdoc IVault
     function getConsumedTvl() external view returns (uint256) {
         return consumedTvl;
+    }
+
+    /**
+     * @notice Returns the balance of a specific ERC20 token held by this Vault.
+     * @param token The address of the ERC20 token.
+     * @return The token balance held by the Vault.
+     */
+    function getBalance(address token) external view override returns (uint256) {
+        return IERC20(token).balanceOf(address(this));
     }
 }

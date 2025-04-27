@@ -3,15 +3,20 @@ pragma solidity ^0.8.19;
 
 import "forge-std/Script.sol";
 import "../src/core/BitcoinPricePredictionPool.sol";
+import "../src/core/Vault.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
+/**
+ * @title DeployScript
+ * @notice Script for deploying Vault and BitcoinPricePredictionPool contracts with configurable parameters.
+ */
 contract DeployScript is Script {
     function run() external {
-        // Get configuration from environment variables
+        // Read deployer private key and USDT address from environment variables
         uint256 deployerPrivateKey = vm.envUint("PRIVATE_KEY");
         address usdtAddress = vm.envAddress("USDT_ADDRESS");
 
-        // Allow customization of these parameters via environment variables, with defaults if not set
+        // Read or set default values for initial pool amount and minimum bet amount
         uint256 initialPoolAmount = vm.envUint("INITIAL_POOL_AMOUNT");
         if (initialPoolAmount == 0) {
             initialPoolAmount = 2000 * 10 ** 6; // Default: 2000 USDT (6 decimals)
@@ -28,18 +33,23 @@ contract DeployScript is Script {
         console.log("Initial Pool Amount:", initialPoolAmount);
         console.log("Minimum Bet Amount:", minBetAmount);
 
+        // Begin broadcasting transactions using the deployer's private key
         vm.startBroadcast(deployerPrivateKey);
 
-        // Deploy the upgradeable contract implementation
+        // 1. Deploy the Vault contract
+        Vault vault = new Vault();
+
+        // 2. Deploy the BitcoinPricePredictionPool contract (implementation)
         BitcoinPricePredictionPool pool = new BitcoinPricePredictionPool();
 
-        // Get deployer address
+        // 3. Get the deployer address from the private key
         address deployer = vm.addr(deployerPrivateKey);
 
-        // Initialize the contract with deployer as owner
-        pool.initialize(deployer, usdtAddress, initialPoolAmount, minBetAmount);
+        // 4. Initialize the pool contract with all required parameters
+        //    Parameters: owner, vault address, USDT address, initial pool amount, minimum bet amount
+        pool.initialize(deployer, address(vault), usdtAddress, initialPoolAmount, minBetAmount);
 
-        // Check if deployer has sufficient USDT balance to initialize the pool
+        // 5. Check deployer's USDT balance to ensure sufficient funds for pool initialization
         IERC20 usdt = IERC20(usdtAddress);
         uint256 deployerBalance = usdt.balanceOf(deployer);
 
@@ -50,7 +60,7 @@ contract DeployScript is Script {
             console.log("Required:", initialPoolAmount);
             console.log("Available:", deployerBalance);
         } else {
-            // Check if the pool contract is already authorized to use USDT
+            // 6. Check if the pool contract is already authorized to use USDT
             uint256 allowance = usdt.allowance(deployer, address(pool));
 
             if (allowance < initialPoolAmount) {
@@ -62,14 +72,16 @@ contract DeployScript is Script {
             // or can be done manually with replenishPool
         }
 
+        // End broadcasting transactions
         vm.stopBroadcast();
 
         console.log("------------------------");
         console.log("Deployment Successful!");
+        console.log("Vault deployed at:", address(vault));
         console.log("BitcoinPricePredictionPool deployed at:", address(pool));
         console.log("------------------------");
         console.log("Next steps:");
-        console.log("1. Verify contract on Etherscan/BSCScan/etc.");
+        console.log("1. Verify contracts on Etherscan/BSCScan/etc.");
         console.log("2. Call replenishPool() if initial funding wasn't completed.");
         console.log("3. Monitor the first round to ensure it starts correctly.");
     }
