@@ -19,11 +19,11 @@ contract VaultStorage {
     /// @notice Address of the underlying token (e.g., USDT).
     IERC20 public underlyingToken;
 
-    /// @notice TVL (Total Value Locked) limit for the vault.
-    uint256 public tvlLimit;
-
     /// @notice Consumed TVL, representing the current vault usage.
     uint256 public consumedTvl;
+
+    /// @dev Address of the PoolManager contract that controls this vault.
+    address public poolManager;
 
     /// @notice Emitted when a user's bet amount is deposited.
     /// @param bettor The address of the user depositing.
@@ -45,6 +45,8 @@ contract VaultStorage {
     /// @param consumed The total amount consumed, including the current transaction.
     event ConsumedTvlChanged(uint256 consumed);
 
+    event VaultCreated();
     /// @dev Storage gap for future upgrade compatibility.
+
     uint256[40] private __gap;
 }
