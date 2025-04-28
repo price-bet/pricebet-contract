@@ -1,195 +1,73 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
+import "../storage/BitcoinOddEvenBettingPoolStorage.sol";
+import "../interfaces/IBitcoinOddEvenBettingPool.sol";
+import {IVault} from "../interfaces/IVault.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
-import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
 /**
  * @title BitcoinOddEvenBettingPool
- * @dev A contract for betting on the odd/even outcome of Bitcoin price digits sum.
- *      All bets are pooled in the contract (collective pool), and users must claim their rewards themselves.
- *      The contract supports referral rewards and platform fees, both deducted at settlement and accumulated in the contract.
+ * @dev Implements the logic for betting on the odd/even outcome of Bitcoin price digits sum.
+ *      Funds are managed via an external Vault contract.
+ *      Each bet must be a multiple of the minimum bet amount, and each unit is treated as an independent bet.
  */
 contract BitcoinOddEvenBettingPool is
     Initializable,
     PausableUpgradeable,
     OwnableUpgradeable,
-    ReentrancyGuardUpgradeable
+    ReentrancyGuardUpgradeable,
+    BitcoinOddEvenBettingPoolStorage,
+    IBitcoinOddEvenBettingPool
 {
-    using SafeERC20 for IERC20;
+    /// @dev Vault contract instance for asset custody.
+    IVault public vault;
 
-    // Bet type: ODD or EVEN
-    enum BetType {
-        ODD,
-        EVEN
-    }
-
-    // Pool type: SMALL (<100U) or LARGE (>=100U)
-    enum PoolType {
-        SMALL,
-        LARGE
-    }
-
-    // Round state
-    enum RoundState {
-        BETTING, // Users can place bets
-        LOCKED, // Bets are locked, waiting for result
-        RESULTED, // Result submitted, waiting for settlement
-        SETTLED // Round settled, users can claim rewards
-
-    }
-
-    // Bet information structure
-    struct Bet {
-        address user; // User address
-        BetType betType; // ODD or EVEN
-        uint256 amount; // Bet amount
-        PoolType poolType; // SMALL or LARGE pool
-        bool claimed; // Whether reward has been claimed
-        address referrer; // Referrer address (optional)
-    }
-
-    // Round information structure
-    struct Round {
-        uint256 id; // Round ID
-        uint256 startTime; // Round start timestamp
-        uint256 lockTime; // Betting lock timestamp
-        uint256 resultTime; // Result announcement timestamp
-        uint256 settleTime; // Settlement time
-        RoundState state; // Current round state
-        uint256 smallPoolOddTotal; // Total ODD bets in SMALL pool
-        uint256 smallPoolEvenTotal; // Total EVEN bets in SMALL pool
-        uint256 largePoolOddTotal; // Total ODD bets in LARGE pool
-        uint256 largePoolEvenTotal; // Total EVEN bets in LARGE pool
-        BetType result; // Actual result: ODD or EVEN
-        uint256 bitcoinPrice; // Bitcoin price at result time
-        uint256 digitSum; // Sum of all digits in the Bitcoin price
-        uint256 smallPoolWinnerTotal; // Total winning bet amount in SMALL pool
-        uint256 largePoolWinnerTotal; // Total winning bet amount in LARGE pool
-        bool isSettled; // Whether round is settled
-    }
-
-    // User rewards information
-    struct UserRewards {
-        uint256 pendingRewards; // Pending rewards to be claimed by user
-        uint256 claimedRewards; // Total rewards claimed by user
-        uint256 referralRewards; // Total referral rewards earned
-    }
-    // User statistics structure
-
-    struct UserStats {
-        uint256 totalBets; // Total number of bets placed by user
-        uint256 totalBetAmount; // Total amount bet by user
-        uint256 totalWins; // Total number of wins by user
-        uint256 totalWinAmount; // Total amount won by user
-        uint256 totalLosses; // Total number of losses by user
-        uint256 totalReferrals; // Total number of referrals by user
-        uint256 totalReferralRewards; // Total referral rewards earned by user
-    }
-    // USDT token contract
-
-    IERC20 public usdtToken;
-
-    // Pool threshold: 100 USDT (in wei, 6 decimals for USDT)
-    uint256 public constant POOL_THRESHOLD = 100 * 10 ** 6;
-
-    // Platform fee percentage (e.g. 5% = 500)
-    uint256 public platformFeePercentage;
-
-    // Referral reward percentage (e.g. 5% = 500)
-    uint256 public referralPercentage;
-    // Percentage denominator (10000 = 100%)
-    uint256 public constant PERCENTAGE_DENOMINATOR = 10000;
-
-    // Winner reward percentage (90% = 9000)
-    uint256 public constant WINNER_PERCENTAGE = 9000;
-    // Current round ID
-    uint256 public currentRoundId;
-
-    // Round duration (default 30 minutes)
-    uint256 public roundDuration;
-    // Mapping of round information
-    mapping(uint256 => Round) public rounds;
-
-    // Mapping of user bets: roundId => user => bets[]
-    mapping(uint256 => mapping(address => Bet[])) public userBets;
-
-    // Mapping of round users: roundId => users[]
-    mapping(uint256 => address[]) public roundUsers;
-
-    // Mapping of user rewards (including pending and referral rewards)
-    mapping(address => UserRewards) public userRewards;
-    // Mapping of admin addresses
-    mapping(address => bool) public admins;
-    // Total platform fees collected (can be withdrawn by owner)
-    uint256 public totalPlatformFees;
-    // Mapping of user statistics
-    mapping(address => UserStats) private userStats;
-
-    // -------- EVENTS --------
-    event RoundCreated(uint256 indexed roundId, uint256 startTime, uint256 lockTime, uint256 resultTime);
-    event BetPlaced(
-        uint256 indexed roundId,
-        address indexed user,
-        BetType betType,
-        uint256 amount,
-        PoolType poolType,
-        address referrer
-    );
-    event RoundLocked(uint256 indexed roundId, uint256 lockTime);
-    event ResultSubmitted(uint256 indexed roundId, BetType result, uint256 bitcoinPrice, uint256 digitSum);
-    event RoundSettled(uint256 indexed roundId, uint256 smallPoolTotal, uint256 largePoolTotal, uint256 platformFees);
-    event RewardClaimed(uint256 indexed roundId, address indexed user, uint256 amount);
-    event ReferralRewardPaid(address indexed referrer, address indexed bettor, uint256 amount);
-    event PlatformFeePercentageUpdated(uint256 oldPercentage, uint256 newPercentage);
-    event ReferralPercentageUpdated(uint256 oldPercentage, uint256 newPercentage);
-    event RoundDurationUpdated(uint256 oldDuration, uint256 newDuration);
-    event AdminAdded(address indexed admin);
-    event AdminRemoved(address indexed admin);
-    event PlatformFeesWithdrawn(address indexed to, uint256 amount);
-    event EmergencyWithdrawal(address indexed token, address indexed to, uint256 amount);
+    /// @dev Minimum bet amount per unit (e.g., 5 USDT)
+    uint256 public constant MIN_BET_AMOUNT = 5 * 1e6; // 5 USDT with 6 decimals
 
     /// @custom:oz-upgrades-unsafe-allow constructor
-    constructor() {
-        //TODO : uncomment when to mainnet
-        //        _disableInitializers();
-    }
+    constructor() {}
 
     /**
-     * @dev Modifier to restrict function access to admins only
+     * @dev Modifier to restrict function access to admins only.
      */
     modifier onlyAdmin() {
         require(owner() == _msgSender() || admins[_msgSender()], "Caller is not admin");
         _;
     }
-    /**
-     * @dev Initializer function (replaces constructor in upgradeable contracts)
-     * @param _owner Address that will be set as the contract owner
-     * @param _usdtToken USDT token contract address
-     * @param _platformFeePercentage Platform fee percentage (based on 10000)
-     * @param _referralPercentage Referral reward percentage (based on 10000)
-     */
 
-    function initialize(address _owner, address _usdtToken, uint256 _platformFeePercentage, uint256 _referralPercentage)
-        external
-        initializer
-    {
+    /**
+     * @dev Initializer function (replaces constructor in upgradeable contracts).
+     * @param _owner Address that will be set as the contract owner.
+     * @param _usdtToken USDT token contract address.
+     * @param _vault Vault contract address.
+     * @param _platformFeePercentage Platform fee percentage (based on 10000).
+     * @param _referralPercentage Referral reward percentage (based on 10000).
+     */
+    function initialize(
+        address _owner,
+        address _usdtToken,
+        address _vault,
+        uint256 _platformFeePercentage,
+        uint256 _referralPercentage
+    ) external initializer {
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();
 
         require(_usdtToken != address(0), "Invalid USDT token address");
+        require(_vault != address(0), "Invalid vault address");
         require(_platformFeePercentage <= 1000, "Fee too high"); // Max 10%
         require(_referralPercentage <= 1000, "Referral percentage too high"); // Max 10%
         require(_owner != address(0), "Invalid owner address");
-        // Ensure total percentages don't exceed 100%
         require(_platformFeePercentage + _referralPercentage <= 1000, "Total fees too high");
 
         usdtToken = IERC20(_usdtToken);
+        vault = IVault(_vault);
         platformFeePercentage = _platformFeePercentage;
         referralPercentage = _referralPercentage;
         roundDuration = 30 minutes; // Default round duration
@@ -200,7 +78,6 @@ contract BitcoinOddEvenBettingPool is
 
     /**
      * @dev Internal function to create a new betting round.
-     *      Each round has a betting period, followed by result and settlement.
      */
     function _createNewRound() internal {
         currentRoundId++;
@@ -223,13 +100,17 @@ contract BitcoinOddEvenBettingPool is
 
     /**
      * @dev Place a bet on odd or even outcome of Bitcoin price digits sum.
-     *      Funds are transferred to the contract pool; users must claim rewards later if they win.
+     *      The amount must be a multiple of the minimum bet amount.
+     *      Each unit (MIN_BET_AMOUNT) is treated as an independent bet.
+     *      Funds are transferred to the vault; users must claim rewards later if they win.
      * @param betType Bet type: 0=ODD, 1=EVEN
-     * @param amount Bet amount in USDT
+     * @param amount Bet amount in USDT (must be a multiple of MIN_BET_AMOUNT)
      * @param referrer Referrer address (zero address if no referrer)
      */
     function placeBet(BetType betType, uint256 amount, address referrer) external nonReentrant whenNotPaused {
-        require(amount > 0, "Bet amount must be greater than 0");
+        require(amount >= MIN_BET_AMOUNT, "Bet amount too small");
+        require(amount % MIN_BET_AMOUNT == 0, "Amount must be multiple of minimum bet");
+        uint256 numBets = amount / MIN_BET_AMOUNT;
 
         Round storage round = rounds[currentRoundId];
         require(round.state == RoundState.BETTING, "Round is not in betting state");
@@ -239,61 +120,46 @@ contract BitcoinOddEvenBettingPool is
         if (referrer != address(0)) {
             require(referrer != msg.sender, "Cannot refer yourself");
         }
+        //approve and deposit
+        IERC20(usdtToken).approve(address(vault), amount);
+        vault.deposit(msg.sender, amount);
 
-        // Determine pool type based on bet amount
-        PoolType poolType = amount < POOL_THRESHOLD ? PoolType.SMALL : PoolType.LARGE;
-
-        // Transfer USDT from user to contract (collective pool)
-        usdtToken.safeTransferFrom(msg.sender, address(this), amount);
-
-        // Record the bet
+        // Record the bet(s)
         if (userBets[currentRoundId][msg.sender].length == 0) {
             roundUsers[currentRoundId].push(msg.sender);
         }
 
-        userBets[currentRoundId][msg.sender].push(
-            Bet({
-                user: msg.sender,
-                betType: betType,
-                amount: amount,
-                poolType: poolType,
-                claimed: false,
-                referrer: referrer
-            })
-        );
+        // Each unit bet is recorded as an independent Bet struct
+        for (uint256 i = 0; i < numBets; i++) {
+            userBets[currentRoundId][msg.sender].push(
+                Bet({user: msg.sender, betType: betType, amount: MIN_BET_AMOUNT, claimed: false, referrer: referrer})
+            );
+        }
 
         // Update pool totals
-        if (poolType == PoolType.SMALL) {
-            if (betType == BetType.ODD) {
-                round.smallPoolOddTotal += amount;
-            } else {
-                round.smallPoolEvenTotal += amount;
-            }
+        if (betType == BetType.ODD) {
+            round.oddTotal += amount;
         } else {
-            if (betType == BetType.ODD) {
-                round.largePoolOddTotal += amount;
-            } else {
-                round.largePoolEvenTotal += amount;
-            }
+            round.evenTotal += amount;
         }
 
         // Update user statistics for bets
-        userStats[msg.sender].totalBets += 1;
+        userStats[msg.sender].totalBets += numBets;
         userStats[msg.sender].totalBetAmount += amount;
+
         // Process referral reward immediately if applicable
         if (referrer != address(0) && referralPercentage > 0) {
             uint256 referralReward = (amount * referralPercentage) / PERCENTAGE_DENOMINATOR;
             if (referralReward > 0) {
                 userRewards[referrer].referralRewards += referralReward;
                 userRewards[referrer].pendingRewards += referralReward;
-                // Update referrer statistics
-                userStats[referrer].totalReferrals += 1;
+                userStats[referrer].totalReferrals += numBets;
                 userStats[referrer].totalReferralRewards += referralReward;
                 emit ReferralRewardPaid(referrer, msg.sender, referralReward);
             }
         }
 
-        emit BetPlaced(currentRoundId, msg.sender, betType, amount, poolType, referrer);
+        emit BetPlaced(currentRoundId, msg.sender, betType, amount, referrer);
     }
 
     /**
@@ -340,21 +206,19 @@ contract BitcoinOddEvenBettingPool is
 
         // Calculate winning totals
         if (result == BetType.ODD) {
-            round.smallPoolWinnerTotal = round.smallPoolOddTotal;
-            round.largePoolWinnerTotal = round.largePoolOddTotal;
+            round.winnerTotal = round.oddTotal;
         } else {
-            round.smallPoolWinnerTotal = round.smallPoolEvenTotal;
-            round.largePoolWinnerTotal = round.largePoolEvenTotal;
+            round.winnerTotal = round.evenTotal;
         }
 
         emit ResultSubmitted(currentRoundId, result, bitcoinPrice, digitSum);
     }
+
     /**
-     * @dev Calculate the sum of all digits in a number.
+     * @dev Internal utility: calculate the sum of all digits in a number.
      * @param number The number to calculate digit sum for
      * @return The sum of all digits
      */
-
     function _calculateDigitSum(uint256 number) internal pure returns (uint256) {
         uint256 sum = 0;
         while (number > 0) {
@@ -381,74 +245,38 @@ contract BitcoinOddEvenBettingPool is
         // Calculate and distribute rewards
         _distributeRewards(currentRoundId);
 
-        emit RoundSettled(
-            currentRoundId,
-            round.smallPoolOddTotal + round.smallPoolEvenTotal,
-            round.largePoolOddTotal + round.largePoolEvenTotal,
-            totalPlatformFees
-        );
+        emit RoundSettled(currentRoundId, round.oddTotal + round.evenTotal, totalPlatformFees);
         // Create new round
         _createNewRound();
     }
 
     /**
-     * @dev Distribute rewards for a specific round.
-     *      Only credits pendingRewards, users must claim manually.
+     * @dev Internal function: distribute rewards for a specific round.
+     *      Only credits pendingRewards; users must claim manually.
      * @param roundId Round ID to distribute rewards for
      */
     function _distributeRewards(uint256 roundId) internal {
         Round storage round = rounds[roundId];
-        // Process small pool
-        uint256 smallPoolTotal = round.smallPoolOddTotal + round.smallPoolEvenTotal;
-        if (smallPoolTotal > 0) {
-            uint256 platformFee = (smallPoolTotal * platformFeePercentage) / PERCENTAGE_DENOMINATOR;
+        uint256 totalPool = round.oddTotal + round.evenTotal;
+        if (totalPool > 0) {
+            uint256 platformFee = (totalPool * platformFeePercentage) / PERCENTAGE_DENOMINATOR;
             totalPlatformFees += platformFee;
 
-            uint256 winnerReward = (smallPoolTotal * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-            if (round.smallPoolWinnerTotal > 0) {
-                // Distribute to winners in small pool
+            uint256 winnerReward = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+            if (round.winnerTotal > 0) {
                 address[] memory users = roundUsers[roundId];
                 for (uint256 i = 0; i < users.length; i++) {
                     Bet[] storage bets = userBets[roundId][users[i]];
                     for (uint256 j = 0; j < bets.length; j++) {
-                        if (bets[j].poolType == PoolType.SMALL && bets[j].betType == round.result) {
-                            uint256 reward = (winnerReward * bets[j].amount) / round.smallPoolWinnerTotal;
+                        if (bets[j].betType == round.result) {
+                            uint256 reward = (winnerReward * bets[j].amount) / round.winnerTotal;
                             if (reward > 0) {
-                                bets[j].claimed = true; // Mark as claimed in batch process
-                                userRewards[users[i]].pendingRewards += reward;
-                                // Update user win statistics
-                                userStats[users[i]].totalWins += 1;
-                                userStats[users[i]].totalWinAmount += reward;
-                            }
-                        } else if (bets[j].poolType == PoolType.SMALL && bets[j].betType != round.result) {
-                            // Update user loss statistics
-                            userStats[users[i]].totalLosses += 1;
-                        }
-                    }
-                }
-            }
-        }
-        // Process large pool
-        uint256 largePoolTotal = round.largePoolOddTotal + round.largePoolEvenTotal;
-        if (largePoolTotal > 0) {
-            uint256 platformFee = (largePoolTotal * platformFeePercentage) / PERCENTAGE_DENOMINATOR;
-            totalPlatformFees += platformFee;
-
-            uint256 winnerReward = (largePoolTotal * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-            if (round.largePoolWinnerTotal > 0) {
-                address[] memory users = roundUsers[roundId];
-                for (uint256 i = 0; i < users.length; i++) {
-                    Bet[] storage bets = userBets[roundId][users[i]];
-                    for (uint256 j = 0; j < bets.length; j++) {
-                        if (bets[j].poolType == PoolType.LARGE && bets[j].betType == round.result) {
-                            uint256 reward = (winnerReward * bets[j].amount) / round.largePoolWinnerTotal;
-                            if (reward > 0) {
-                                bets[j].claimed = true; // Mark as claimed in batch process
+                                bets[j].claimed = true;
                                 userRewards[users[i]].pendingRewards += reward;
                                 userStats[users[i]].totalWins += 1;
                                 userStats[users[i]].totalWinAmount += reward;
                             }
-                        } else if (bets[j].poolType == PoolType.LARGE && bets[j].betType != round.result) {
+                        } else {
                             userStats[users[i]].totalLosses += 1;
                         }
                     }
@@ -466,42 +294,22 @@ contract BitcoinOddEvenBettingPool is
         require(pendingAmount > 0, "No rewards to claim");
         userRewards[msg.sender].pendingRewards = 0;
         userRewards[msg.sender].claimedRewards += pendingAmount;
-        usdtToken.safeTransfer(msg.sender, pendingAmount);
+        // Withdraw from vault to user
+        vault.withdraw(address(usdtToken), msg.sender, pendingAmount);
 
         emit RewardClaimed(currentRoundId, msg.sender, pendingAmount);
     }
 
-    /**
-     * @dev Get all bets placed by a user in a specific round
-     * @param roundId Round ID
-     * @param user User address
-     * @return Array of user bets
-     */
-    function getUserBets(uint256 roundId, address user) external view returns (Bet[] memory) {
+    // ----------- View and Interface Functions -----------
+
+    function getUserBets(uint256 roundId, address user) external view override returns (Bet[] memory) {
         return userBets[roundId][user];
     }
 
-    /**
-     * @dev Get detailed information about a specific round
-     * @param roundId Round ID to query
-     * @return id Round ID
-     * @return startTime Start time of the round
-     * @return lockTime Lock time when betting ends
-     * @return resultTime Result time
-     * @return settleTime Settlement time
-     * @return state Current state of the round
-     * @return smallPoolOddTotal Total amount bet on ODD in small pool
-     * @return smallPoolEvenTotal Total amount bet on EVEN in small pool
-     * @return largePoolOddTotal Total amount bet on ODD in large pool
-     * @return largePoolEvenTotal Total amount bet on EVEN in large pool
-     * @return result Result of the round
-     * @return bitcoinPrice Bitcoin price at result time
-     * @return digitSum Sum of all digits in the Bitcoin price
-     * @return isSettled Whether the round is settled
-     */
     function getRoundInfo(uint256 roundId)
         external
         view
+        override
         returns (
             uint256 id,
             uint256 startTime,
@@ -509,10 +317,8 @@ contract BitcoinOddEvenBettingPool is
             uint256 resultTime,
             uint256 settleTime,
             RoundState state,
-            uint256 smallPoolOddTotal,
-            uint256 smallPoolEvenTotal,
-            uint256 largePoolOddTotal,
-            uint256 largePoolEvenTotal,
+            uint256 oddTotal,
+            uint256 evenTotal,
             BetType result,
             uint256 bitcoinPrice,
             uint256 digitSum,
@@ -527,10 +333,8 @@ contract BitcoinOddEvenBettingPool is
             round.resultTime,
             round.settleTime,
             round.state,
-            round.smallPoolOddTotal,
-            round.smallPoolEvenTotal,
-            round.largePoolOddTotal,
-            round.largePoolEvenTotal,
+            round.oddTotal,
+            round.evenTotal,
             round.result,
             round.bitcoinPrice,
             round.digitSum,
@@ -538,37 +342,22 @@ contract BitcoinOddEvenBettingPool is
         );
     }
 
-    /**
-     * @dev Get current round information
-     * @return id Round ID
-     * @return startTime Round start time
-     * @return lockTime Lock time
-     * @return resultTime Result time
-     * @return state Current state
-     * @return smallPoolOddTotal Total ODD bets in SMALL pool
-     * @return smallPoolEvenTotal Total EVEN bets in SMALL pool
-     * @return largePoolOddTotal Total ODD bets in LARGE pool
-     * @return largePoolEvenTotal Total EVEN bets in LARGE pool
-     * @return timeRemaining Time remaining until next phase (in seconds)
-     */
     function getCurrentRound()
         external
         view
+        override
         returns (
             uint256 id,
             uint256 startTime,
             uint256 lockTime,
             uint256 resultTime,
             RoundState state,
-            uint256 smallPoolOddTotal,
-            uint256 smallPoolEvenTotal,
-            uint256 largePoolOddTotal,
-            uint256 largePoolEvenTotal,
+            uint256 oddTotal,
+            uint256 evenTotal,
             uint256 timeRemaining
         )
     {
         Round storage round = rounds[currentRoundId];
-        // Calculate time remaining based on current state
         uint256 remaining;
         if (round.state == RoundState.BETTING && block.timestamp < round.lockTime) {
             remaining = round.lockTime - block.timestamp;
@@ -588,113 +377,26 @@ contract BitcoinOddEvenBettingPool is
             round.lockTime,
             round.resultTime,
             round.state,
-            round.smallPoolOddTotal,
-            round.smallPoolEvenTotal,
-            round.largePoolOddTotal,
-            round.largePoolEvenTotal,
+            round.oddTotal,
+            round.evenTotal,
             remaining
         );
     }
 
-    /**
-     * @dev Set the platform fee percentage
-     * @param _platformFeePercentage New fee percentage (based on 10000)
-     */
-    function setPlatformFeePercentage(uint256 _platformFeePercentage) external onlyOwner {
-        require(_platformFeePercentage <= 1000, "Fee too high"); // Max 10%
-        require(_platformFeePercentage + referralPercentage <= 1000, "Total fees too high");
-        uint256 oldPercentage = platformFeePercentage;
-        platformFeePercentage = _platformFeePercentage;
-        emit PlatformFeePercentageUpdated(oldPercentage, _platformFeePercentage);
-    }
-
-    /**
-     * @dev Set the referral reward percentage
-     * @param _referralPercentage New referral percentage (based on 10000)
-     */
-    function setReferralPercentage(uint256 _referralPercentage) external onlyOwner {
-        require(_referralPercentage <= 1000, "Referral percentage too high"); // Max 10%
-        require(platformFeePercentage + _referralPercentage <= 1000, "Total fees too high");
-        uint256 oldPercentage = referralPercentage;
-        referralPercentage = _referralPercentage;
-        emit ReferralPercentageUpdated(oldPercentage, _referralPercentage);
-    }
-
-    /**
-     * @dev Set the round duration
-     * @param _roundDuration New round duration in seconds
-     */
-    function setRoundDuration(uint256 _roundDuration) external onlyOwner {
-        require(_roundDuration >= 10 minutes, "Duration too short");
-        require(_roundDuration <= 24 hours, "Duration too long");
-        uint256 oldDuration = roundDuration;
-        roundDuration = _roundDuration;
-        emit RoundDurationUpdated(oldDuration, _roundDuration);
-    }
-    /**
-     * @dev Add a new admin
-     * @param _admin Address to add as admin
-     */
-
-    function addAdmin(address _admin) external onlyOwner {
-        require(_admin != address(0), "Invalid admin address");
-        require(!admins[_admin], "Already an admin");
-        admins[_admin] = true;
-        emit AdminAdded(_admin);
-    }
-    /**
-     * @dev Remove an admin
-     * @param _admin Address to remove from admins
-     */
-
-    function removeAdmin(address _admin) external onlyOwner {
-        require(admins[_admin], "Not an admin");
-        admins[_admin] = false;
-        emit AdminRemoved(_admin);
-    }
-    /**
-     * @dev Withdraw platform fees
-     * @param amount Amount to withdraw (0 for all)
-     */
-
-    function withdrawPlatformFees(uint256 amount) external onlyOwner {
-        uint256 withdrawAmount = amount == 0 ? totalPlatformFees : amount;
-        require(withdrawAmount <= totalPlatformFees, "Insufficient platform fees");
-        totalPlatformFees -= withdrawAmount;
-        usdtToken.safeTransfer(owner(), withdrawAmount);
-        emit PlatformFeesWithdrawn(owner(), withdrawAmount);
-    }
-    /**
-     * @dev Get user reward information
-     * @param user User address
-     * @return pendingRewards Pending rewards to be claimed
-     * @return claimedRewards Total rewards claimed
-     * @return referralRewards Total referral rewards
-     */
-
     function getUserRewards(address user)
         external
         view
+        override
         returns (uint256 pendingRewards, uint256 claimedRewards, uint256 referralRewards)
     {
         UserRewards storage rewards = userRewards[user];
         return (rewards.pendingRewards, rewards.claimedRewards, rewards.referralRewards);
     }
-    /**
-     * @dev Get user statistics
-     * @param user User address
-     * @return totalBets Total number of bets placed by user
-     * @return totalBetAmount Total amount bet by user
-     * @return totalWins Total number of wins by user
-     * @return totalWinAmount Total amount won by user
-     * @return totalLosses Total number of losses by user
-     * @return totalReferrals Total number of referrals by user
-     * @return totalReferralRewards Total referral rewards earned by user
-     */
 
     function getUserStats(address user)
         external
         view
+        override
         returns (
             uint256 totalBets,
             uint256 totalBetAmount,
@@ -716,220 +418,130 @@ contract BitcoinOddEvenBettingPool is
             stats.totalReferralRewards
         );
     }
-    /**
-     * @dev Get top bettors by total bet volume
-     * @param count Number of top bettors to return
-     * @return topBettors Array of top bettor addresses
-     * @return volumes Array of corresponding bet volumes
-     */
 
-    function getTopBettorsByVolume(uint256 count)
+    function getRoundBettorCount(uint256 roundId) external view override returns (uint256) {
+        return roundUsers[roundId].length;
+    }
+
+    function getRoundTotalBets(uint256 roundId) external view override returns (uint256) {
+        Round storage round = rounds[roundId];
+        return round.oddTotal + round.evenTotal;
+    }
+
+    function getUserWinRate(address user) external view override returns (uint256 winRate) {
+        UserStats storage stats = userStats[user];
+        uint256 totalGames = stats.totalWins + stats.totalLosses;
+        if (totalGames == 0) {
+            return 0;
+        }
+        return (stats.totalWins * 10000) / totalGames;
+    }
+
+    function getUserProfitLoss(address user)
         external
-        returns (address[] memory topBettors, uint256[] memory volumes)
+        view
+        override
+        returns (int256 netProfit, int256 profitPercentage)
     {
-        // Create a temporary array to store all bettors
-        address[] memory allBettors = new address[](roundUsers[currentRoundId].length);
-        uint256 bettorCount = 0;
-        // Collect all bettors
-        for (uint256 i = 0; i < roundUsers[currentRoundId].length; i++) {
-            address user = roundUsers[currentRoundId][i];
-            if (userStats[user].totalBetAmount > 0) {
-                allBettors[bettorCount] = user;
-                bettorCount++;
-            }
+        UserStats storage stats = userStats[user];
+        if (stats.totalBetAmount == 0) {
+            return (0, 0);
         }
-        // Determine actual count to return
-        uint256 resultCount = bettorCount < count ? bettorCount : count;
-        topBettors = new address[](resultCount);
-        volumes = new uint256[](resultCount);
-        // Initialize result arrays
-        for (uint256 i = 0; i < resultCount; i++) {
-            topBettors[i] = allBettors[i];
-            volumes[i] = userStats[allBettors[i]].totalBetAmount;
-        }
-        // Simple selection sort
-        for (uint256 i = 0; i < resultCount; i++) {
-            for (uint256 j = i + 1; j < bettorCount; j++) {
-                if (userStats[allBettors[j]].totalBetAmount > volumes[i]) {
-                    // Swap
-                    address tempAddr = topBettors[i];
-                    uint256 tempVolume = volumes[i];
-                    topBettors[i] = allBettors[j];
-                    volumes[i] = userStats[allBettors[j]].totalBetAmount;
-                    allBettors[j] = tempAddr;
-                    userStats[allBettors[j]].totalBetAmount = tempVolume;
-                }
-            }
-        }
-        return (topBettors, volumes);
+        netProfit = int256(stats.totalWinAmount) - int256(stats.totalBetAmount);
+        profitPercentage = (netProfit * 10000) / int256(stats.totalBetAmount);
+        return (netProfit, profitPercentage);
     }
+
+    // ----------- Admin and Emergency Functions -----------
+
     /**
-     * @dev Get top winners by total win amount
-     * @param count Number of top winners to return
-     * @return topWinners Array of top winner addresses
-     * @return winAmounts Array of corresponding win amounts
+     * @dev Set the platform fee percentage.
+     * @param _platformFeePercentage New fee percentage (based on 10000)
      */
-
-    function getTopWinners(uint256 count) external returns (address[] memory topWinners, uint256[] memory winAmounts) {
-        // Create a temporary array to store all winners
-        address[] memory allWinners = new address[](roundUsers[currentRoundId].length);
-        uint256 winnerCount = 0;
-        // Collect all winners
-        for (uint256 i = 0; i < roundUsers[currentRoundId].length; i++) {
-            address user = roundUsers[currentRoundId][i];
-            if (userStats[user].totalWinAmount > 0) {
-                allWinners[winnerCount] = user;
-                winnerCount++;
-            }
-        }
-        // Determine actual count to return
-        uint256 resultCount = winnerCount < count ? winnerCount : count;
-        topWinners = new address[](resultCount);
-        winAmounts = new uint256[](resultCount);
-        // Initialize result arrays
-        for (uint256 i = 0; i < resultCount; i++) {
-            topWinners[i] = allWinners[i];
-            winAmounts[i] = userStats[allWinners[i]].totalWinAmount;
-        }
-        // Simple selection sort
-        for (uint256 i = 0; i < resultCount; i++) {
-            for (uint256 j = i + 1; j < winnerCount; j++) {
-                if (userStats[allWinners[j]].totalWinAmount > winAmounts[i]) {
-                    // Swap
-                    address tempAddr = topWinners[i];
-                    uint256 tempAmount = winAmounts[i];
-                    topWinners[i] = allWinners[j];
-                    winAmounts[i] = userStats[allWinners[j]].totalWinAmount;
-                    allWinners[j] = tempAddr;
-                    userStats[allWinners[j]].totalWinAmount = tempAmount;
-                }
-            }
-        }
-        return (topWinners, winAmounts);
+    function setPlatformFeePercentage(uint256 _platformFeePercentage) external onlyOwner {
+        require(_platformFeePercentage <= 1000, "Fee too high");
+        require(_platformFeePercentage + referralPercentage <= 1000, "Total fees too high");
+        uint256 oldPercentage = platformFeePercentage;
+        platformFeePercentage = _platformFeePercentage;
+        emit PlatformFeePercentageUpdated(oldPercentage, _platformFeePercentage);
     }
+
     /**
-     * @dev Get top referrers by total referral rewards
-     * @param count Number of top referrers to return
-     * @return topReferrers Array of top referrer addresses
-     * @return referralRewards Array of corresponding referral rewards
+     * @dev Set the referral reward percentage.
+     * @param _referralPercentage New referral percentage (based on 10000)
      */
-
-    function getTopReferrers(uint256 count)
-        external
-        returns (address[] memory topReferrers, uint256[] memory referralRewards)
-    {
-        // Create a temporary array to store all referrers
-        address[] memory allReferrers = new address[](roundUsers[currentRoundId].length);
-        uint256 referrerCount = 0;
-        // Collect all referrers
-        for (uint256 i = 0; i < roundUsers[currentRoundId].length; i++) {
-            address user = roundUsers[currentRoundId][i];
-            if (userStats[user].totalReferralRewards > 0) {
-                allReferrers[referrerCount] = user;
-                referrerCount++;
-            }
-        }
-        // Determine actual count to return
-        uint256 resultCount = referrerCount < count ? referrerCount : count;
-        topReferrers = new address[](resultCount);
-        referralRewards = new uint256[](resultCount);
-        // Initialize result arrays
-        for (uint256 i = 0; i < resultCount; i++) {
-            topReferrers[i] = allReferrers[i];
-            referralRewards[i] = userStats[allReferrers[i]].totalReferralRewards;
-        }
-        // Simple selection sort
-        for (uint256 i = 0; i < resultCount; i++) {
-            for (uint256 j = i + 1; j < referrerCount; j++) {
-                if (userStats[allReferrers[j]].totalReferralRewards > referralRewards[i]) {
-                    // Swap
-                    address tempAddr = topReferrers[i];
-                    uint256 tempReward = referralRewards[i];
-                    topReferrers[i] = allReferrers[j];
-                    referralRewards[i] = userStats[allReferrers[j]].totalReferralRewards;
-                    allReferrers[j] = tempAddr;
-                    userStats[allReferrers[j]].totalReferralRewards = tempReward;
-                }
-            }
-        }
-        return (topReferrers, referralRewards);
+    function setReferralPercentage(uint256 _referralPercentage) external onlyOwner {
+        require(_referralPercentage <= 1000, "Referral percentage too high");
+        require(platformFeePercentage + _referralPercentage <= 1000, "Total fees too high");
+        uint256 oldPercentage = referralPercentage;
+        referralPercentage = _referralPercentage;
+        emit ReferralPercentageUpdated(oldPercentage, _referralPercentage);
     }
 
     /**
-     * @dev Pause the contract
+     * @dev Set the round duration.
+     * @param _roundDuration New round duration in seconds
+     */
+    function setRoundDuration(uint256 _roundDuration) external onlyOwner {
+        require(_roundDuration >= 10 minutes, "Duration too short");
+        require(_roundDuration <= 24 hours, "Duration too long");
+        uint256 oldDuration = roundDuration;
+        roundDuration = _roundDuration;
+        emit RoundDurationUpdated(oldDuration, _roundDuration);
+    }
+
+    /**
+     * @dev Add a new admin address.
+     * @param _admin Address to add as admin
+     */
+    function addAdmin(address _admin) external onlyOwner {
+        require(_admin != address(0), "Invalid admin address");
+        require(!admins[_admin], "Already an admin");
+        admins[_admin] = true;
+        emit AdminAdded(_admin);
+    }
+
+    /**
+     * @dev Remove an admin address.
+     * @param _admin Address to remove from admins
+     */
+    function removeAdmin(address _admin) external onlyOwner {
+        require(admins[_admin], "Not an admin");
+        admins[_admin] = false;
+        emit AdminRemoved(_admin);
+    }
+
+    /**
+     * @dev Withdraw platform fees to the owner via the vault.
+     * @param amount Amount to withdraw (0 for all)
+     */
+    function withdrawPlatformFees(uint256 amount) external onlyOwner {
+        uint256 withdrawAmount = amount == 0 ? totalPlatformFees : amount;
+        require(withdrawAmount <= totalPlatformFees, "Insufficient platform fees");
+        totalPlatformFees -= withdrawAmount;
+        vault.withdraw(address(usdtToken), owner(), withdrawAmount);
+        emit PlatformFeesWithdrawn(owner(), withdrawAmount);
+    }
+
+    /**
+     * @dev Pause the contract.
      */
     function pause() external onlyOwner {
         _pause();
     }
 
     /**
-     * @dev Unpause the contract
+     * @dev Unpause the contract.
      */
     function unpause() external onlyOwner {
         _unpause();
     }
 
     /**
-     * @dev Emergency withdrawal function (only for emergency use)
-     * @param token Token address to withdraw
+     * @dev Emergency withdrawal function is not implemented for vault-based custody.
+     *      Use withdrawPlatformFees for platform fees withdrawal.
      */
     function emergencyWithdraw(address token) external onlyOwner {
-        IERC20 tokenContract = IERC20(token);
-        uint256 balance = tokenContract.balanceOf(address(this));
-        require(balance > 0, "No balance to withdraw");
-        tokenContract.safeTransfer(owner(), balance);
-        emit EmergencyWithdrawal(token, owner(), balance);
-    }
-
-    /**
-     * @dev Get the number of bettors for a specific round
-     * @param roundId Round ID
-     * @return Number of unique bettors
-     */
-    function getRoundBettorCount(uint256 roundId) external view returns (uint256) {
-        return roundUsers[roundId].length;
-    }
-
-    /**
-     * @dev Get the total bet amount for a specific round
-     * @param roundId Round ID
-     * @return Total bet amount across all pools
-     */
-    function getRoundTotalBets(uint256 roundId) external view returns (uint256) {
-        Round storage round = rounds[roundId];
-        return round.smallPoolOddTotal + round.smallPoolEvenTotal + round.largePoolOddTotal + round.largePoolEvenTotal;
-    }
-    /**
-     * @dev Calculate the win rate for a specific user
-     * @param user User address
-     * @return winRate Win rate as a percentage (multiplied by 100)
-     */
-
-    function getUserWinRate(address user) external view returns (uint256 winRate) {
-        UserStats storage stats = userStats[user];
-        uint256 totalGames = stats.totalWins + stats.totalLosses;
-        if (totalGames == 0) {
-            return 0;
-        }
-        // Return win rate as a percentage (multiplied by 100)
-        return (stats.totalWins * 10000) / totalGames;
-    }
-    /**
-     * @dev Calculate the profit/loss for a specific user
-     * @param user User address
-     * @return netProfit Net profit (positive) or loss (negative)
-     * @return profitPercentage Profit/loss as a percentage of total bet amount (multiplied by 100)
-     */
-
-    function getUserProfitLoss(address user) external view returns (int256 netProfit, int256 profitPercentage) {
-        UserStats storage stats = userStats[user];
-        if (stats.totalBetAmount == 0) {
-            return (0, 0);
-        }
-        // Calculate net profit (winnings - bets)
-        netProfit = int256(stats.totalWinAmount) - int256(stats.totalBetAmount);
-        // Calculate profit percentage
-        profitPercentage = (netProfit * 10000) / int256(stats.totalBetAmount);
-        return (netProfit, profitPercentage);
+        revert("Not implemented: use withdrawPlatformFees or vault admin.");
     }
 }
