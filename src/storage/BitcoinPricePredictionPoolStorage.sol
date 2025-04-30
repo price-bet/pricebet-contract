@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
+
 import {IVault} from "../interfaces/IVault.sol";
 
 /// @title Storage for Bitcoin Price Prediction Pool
@@ -104,6 +105,9 @@ abstract contract BitcoinPricePredictionPoolStorage {
 
     /// @notice Mapping from round ID to closest predicted price (for closest mode).
     mapping(uint256 => uint256) public closestPrice;
+
+    /// @notice  Mapping of user => referrer (1-1)
+    mapping(address => address) public userReferrers;
 
     // ---------------- Events ----------------
 

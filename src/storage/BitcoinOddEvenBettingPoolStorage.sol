@@ -114,6 +114,9 @@ abstract contract BitcoinOddEvenBettingPoolStorage {
     // Mapping of user rewards (including pending and referral rewards)
     mapping(address => UserRewards) public userRewards;
 
+    // Mapping of user => referrer (1-1)
+    mapping(address => address) public userReferrers;
+
     // Mapping of admin addresses
     mapping(address => bool) public admins;
 

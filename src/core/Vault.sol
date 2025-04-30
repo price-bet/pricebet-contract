@@ -25,7 +25,7 @@ contract Vault is Initializable, VaultStorage, IVault {
 
     /// @dev Disables initializers to ensure the contract can only be initialized once (proxy pattern).
     constructor() {
-    // _disableInitializers();
+        // _disableInitializers();
     }
 
     /// @notice Initializes the Vault contract.

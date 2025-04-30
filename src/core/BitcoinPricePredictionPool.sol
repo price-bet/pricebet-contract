@@ -24,8 +24,6 @@ contract BitcoinPricePredictionPool is
     IBitcoinPricePredictionPool,
     BitcoinPricePredictionPoolStorage // <--- Make storage visible!
 {
-
-
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {}
 
