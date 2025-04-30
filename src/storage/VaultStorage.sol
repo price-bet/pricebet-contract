@@ -45,7 +45,7 @@ contract VaultStorage {
     /// @param consumed The total amount consumed, including the current transaction.
     event ConsumedTvlChanged(uint256 consumed);
 
-    event VaultCreated();
+    event VaultCreated(address underlyingToken, address vault);
     /// @dev Storage gap for future upgrade compatibility.
 
     uint256[40] private __gap;
