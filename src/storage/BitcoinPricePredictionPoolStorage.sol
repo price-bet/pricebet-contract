@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
+import {IVault} from "../interfaces/IVault.sol";
 
 /// @title Storage for Bitcoin Price Prediction Pool
 /// @notice Defines all state variables, types, and events used in the logic contract.
@@ -37,6 +38,9 @@ abstract contract BitcoinPricePredictionPoolStorage {
         bool claimed; // Whether the reward has been claimed (legacy, not used in new model)
         address referrer; // Referrer address
     }
+
+    /// @notice Vault contract for all user funds and reward management.
+    IVault public pricePredictionVault;
 
     /// @notice USDT token contract address.
     address public usdtToken;

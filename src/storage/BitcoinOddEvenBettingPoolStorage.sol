@@ -2,6 +2,7 @@
 pragma solidity ^0.8.19;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IVault} from "../interfaces/IVault.sol";
 
 /**
  * @title BitcoinOddEvenBettingPoolStorage
@@ -73,6 +74,9 @@ abstract contract BitcoinOddEvenBettingPoolStorage {
         uint256 totalReferrals; // Total number of referrals
         uint256 totalReferralRewards; // Total referral rewards earned
     }
+
+    /// @notice Vault contract for all user funds and reward management.
+    IVault public oddEvenVault;
 
     // USDT token contract
     IERC20 public usdtToken;
