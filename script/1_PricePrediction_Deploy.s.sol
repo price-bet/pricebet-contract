@@ -39,7 +39,7 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
      */
     function run() external {
         setUp();
-        vm.selectFork(clientChain);
+        // vm.selectFork(clientChain);
 
         // Output deployment configuration
         console.log("Deployment Configuration:");
