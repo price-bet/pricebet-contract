@@ -15,9 +15,6 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 contract Vault is Initializable, VaultStorage, IVault {
     using SafeERC20 for IERC20;
 
-    /// @dev Address of the PoolManager contract that controls this vault.
-    address public poolManager;
-
     /// @dev Restricts access to only the PoolManager contract.
     modifier onlyPoolManager() {
         if (msg.sender != poolManager) {
@@ -28,21 +25,18 @@ contract Vault is Initializable, VaultStorage, IVault {
 
     /// @dev Disables initializers to ensure the contract can only be initialized once (proxy pattern).
     constructor() {
-        _disableInitializers();
+    // _disableInitializers();
     }
 
     /// @notice Initializes the Vault contract.
     /// @param underlyingToken_ The address of the bet token.
-    /// @param tvlLimit_ The TVL limit for the vault.
     /// @param poolManager_ The address of the PoolManager contract.
     /// @dev Only standard ERC20 tokens are supported. Not suitable for rebasing or fee-on-transfer tokens.
-    function initialize(address underlyingToken_, uint256 tvlLimit_, address poolManager_) external initializer {
+    function initialize(address underlyingToken_, address poolManager_) external initializer {
         if (underlyingToken_ == address(0) || poolManager_ == address(0)) {
             revert Errors.ZeroAddress();
         }
-
         underlyingToken = IERC20(underlyingToken_);
-        tvlLimit = tvlLimit_;
         poolManager = poolManager_;
         consumedTvl = 0;
     }
@@ -81,9 +75,6 @@ contract Vault is Initializable, VaultStorage, IVault {
         underlyingToken.safeTransferFrom(depositor, address(this), amount);
         totalDepositedBetAmount[depositor] += amount;
         consumedTvl += amount;
-        if (consumedTvl > tvlLimit) {
-            revert Errors.VaultTvlLimitExceeded();
-        }
         emit ConsumedTvlChanged(consumedTvl);
         emit BetDeposited(depositor, amount);
     }
@@ -106,11 +97,6 @@ contract Vault is Initializable, VaultStorage, IVault {
         withdrawableBetBalances[user] = withdrawableBetBalances[user] + amount;
 
         emit BetUnlocked(user, amount);
-    }
-
-    /// @inheritdoc IVault
-    function getTvlLimit() external view returns (uint256) {
-        return tvlLimit;
     }
 
     /// @inheritdoc IVault

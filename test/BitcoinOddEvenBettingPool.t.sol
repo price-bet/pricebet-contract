@@ -118,7 +118,7 @@ contract OddEvenBettingPoolTest is Test {
             ,
             uint256 oddTotal,
             uint256 evenTotal,
-        /* timeRemaining */
+            /* timeRemaining */
         ) = pool.getCurrentRound();
 
         assertEq(oddTotal, SMALL_BET_AMOUNT);
@@ -135,7 +135,7 @@ contract OddEvenBettingPoolTest is Test {
         vm.prank(user1);
         pool.placeBet(BitcoinOddEvenBettingPoolStorage.BetType.ODD, SMALL_BET_AMOUNT, referrer);
 
-        (uint256 pendingRewardsAfter, , uint256 referralRewards) = pool.getUserRewards(referrer);
+        (uint256 pendingRewardsAfter,, uint256 referralRewards) = pool.getUserRewards(referrer);
         assertEq(pendingRewardsAfter - pendingRewardsBefore, expectedReferralReward);
         assertEq(referralRewards, expectedReferralReward);
 
@@ -346,7 +346,7 @@ contract OddEvenBettingPoolTest is Test {
         assertEq(referrerBalanceAfter - referrerBalanceBefore, expectedReferralReward);
 
         (uint256 pendingRewardsAfter, uint256 claimedRewards, uint256 referralRewardsAfter) =
-                            pool.getUserRewards(referrer);
+            pool.getUserRewards(referrer);
         assertEq(pendingRewardsAfter, 0);
         assertEq(claimedRewards, expectedReferralReward);
         assertEq(referralRewardsAfter, expectedReferralReward);
@@ -556,7 +556,7 @@ contract OddEvenBettingPoolTest is Test {
             ,
             uint256 oddTotal,
             uint256 evenTotal,
-        /* timeRemaining */
+            /* timeRemaining */
         ) = pool.getCurrentRound();
 
         assertEq(id, 2);
@@ -579,11 +579,8 @@ contract OddEvenBettingPoolTest is Test {
         uint256 bitcoinPrice1 = 12345 * 10 ** 2;
         vm.prank(owner);
         pool.submitResult(bitcoinPrice1);
-        (,,,,,,,,
-            BitcoinOddEvenBettingPoolStorage.BetType result1,
-            uint256 price1,
-            uint256 digitSum1,
-        ) = pool.getRoundInfo(1);
+        (,,,,,,,, BitcoinOddEvenBettingPoolStorage.BetType result1, uint256 price1, uint256 digitSum1,) =
+            pool.getRoundInfo(1);
         assertEq(uint8(result1), uint8(BitcoinOddEvenBettingPoolStorage.BetType.ODD));
         assertEq(price1, bitcoinPrice1);
         assertEq(digitSum1, 15);
@@ -601,11 +598,8 @@ contract OddEvenBettingPoolTest is Test {
         uint256 bitcoinPrice2 = 98765 * 10 ** 2;
         vm.prank(owner);
         pool.submitResult(bitcoinPrice2);
-        (,,,,,,,,
-            BitcoinOddEvenBettingPoolStorage.BetType result2,
-            uint256 price2,
-            uint256 digitSum2,
-        ) = pool.getRoundInfo(2);
+        (,,,,,,,, BitcoinOddEvenBettingPoolStorage.BetType result2, uint256 price2, uint256 digitSum2,) =
+            pool.getRoundInfo(2);
         assertEq(uint8(result2), uint8(BitcoinOddEvenBettingPoolStorage.BetType.ODD));
         assertEq(price2, bitcoinPrice2);
         assertEq(digitSum2, 35);
@@ -623,11 +617,8 @@ contract OddEvenBettingPoolTest is Test {
         uint256 bitcoinPrice3 = 24680 * 10 ** 2;
         vm.prank(owner);
         pool.submitResult(bitcoinPrice3);
-        (,,,,,,,,
-            BitcoinOddEvenBettingPoolStorage.BetType result3,
-            uint256 price3,
-            uint256 digitSum3,
-        ) = pool.getRoundInfo(3);
+        (,,,,,,,, BitcoinOddEvenBettingPoolStorage.BetType result3, uint256 price3, uint256 digitSum3,) =
+            pool.getRoundInfo(3);
         assertEq(uint8(result3), uint8(BitcoinOddEvenBettingPoolStorage.BetType.EVEN));
         assertEq(price3, bitcoinPrice3);
         assertEq(digitSum3, 20);

@@ -137,4 +137,9 @@ abstract contract BitcoinPricePredictionPoolStorage {
 
     /// @notice Emitted when the maximum bets per round is changed.
     event MaxBetsPerRoundChanged(uint256 newMax);
+
+    /// @dev Emitted when a new vault is created.
+    /// @param vault The address of the vault that has been added.
+    /// @param underlyingToken The underlying token of vault.
+    event VaultCreated(address underlyingToken, address vault);
 }
