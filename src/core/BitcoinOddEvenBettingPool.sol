@@ -11,7 +11,7 @@ import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Ini
 
 /**
  * @title BitcoinOddEvenBettingPool
- * @dev Implements the logic for betting on the odd/even outcome of Bitcoin price digits sum.
+ * @notice Implements the logic for betting on the odd/even outcome of Bitcoin price digits sum.
  *      Funds are managed via an external Vault contract.
  *      Each bet must be a multiple of the minimum bet amount, and each unit is treated as an independent bet.
  */
@@ -38,12 +38,12 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Initializer function (replaces constructor in upgradeable contracts).
+     * @notice Initializes the contract and sets up the first betting round.
      * @param _owner Address that will be set as the contract owner.
-     * @param _usdtToken USDT token contract address.
-     * @param _vault Vault contract address.
-     * @param _platformFeePercentage Platform fee percentage (based on 10000).
-     * @param _referralPercentage Referral reward percentage (based on 10000).
+     * @param _usdtToken Address of the USDT token contract.
+     * @param _vault Address of the Vault contract for fund custody.
+     * @param _platformFeePercentage Platform fee percentage (basis points, 10000 = 100%).
+     * @param _referralPercentage Referral reward percentage (basis points, 10000 = 100%).
      */
     function initialize(
         address _owner,
@@ -97,13 +97,12 @@ contract BitcoinOddEvenBettingPool is
 
     /**
      * @notice Place multiple bets on the odd/even outcome of Bitcoin price digits sum.
-     * @dev
-     * - The referrer address is only recorded on the user's first bet if it is not the zero address.
-     * - If the user does not provide a referrer (zero address), no referrer is recorded.
-     * - The user cannot refer themself (unless referrer is zero address).
-     * - All subsequent bets will always use the initially recorded referrer, regardless of the input parameter.
-     * - Each bet is treated as an independent unit with the minimum bet amount.
-     * - All referral statistics and rewards are based on the first referrer only (if any).
+     * @dev The referrer address is only recorded on the user's first bet if it is not the zero address.
+     *      If the user does not provide a referrer (zero address), no referrer is recorded.
+     *      The user cannot refer themself (unless referrer is zero address).
+     *      All subsequent bets will always use the initially recorded referrer, regardless of the input parameter.
+     *      Each bet is treated as an independent unit with the minimum bet amount.
+     *      All referral statistics and rewards are based on the first referrer only (if any).
      * @param betTypes  Array of bet types: 0=ODD, 1=EVEN. Length must equal amount.
      * @param amount    Number of bets (must match betTypes.length and > 0)
      * @param referrer Referrer address (zero address if no referrer)
@@ -115,7 +114,6 @@ contract BitcoinOddEvenBettingPool is
     {
         require(amount > 0, "Amount must be positive");
         require(betTypes.length == amount, "betTypes length must match amount");
-        // Only check for self-referral if referrer is not zero address
         require(referrer == address(0) || referrer != msg.sender, "Cannot refer yourself");
 
         // Record the referrer only at the user's first bet and only if not zero address
@@ -188,8 +186,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Lock the current round, preventing further bets.
-     *      Can be called by admin or automatically when lockTime is reached.
+     * @notice Lock the current round, preventing further bets.
+     * @dev Can be called by admin or automatically when lockTime is reached.
      */
     function lockRound() external onlyAdmin {
         Round storage round = rounds[currentRoundId];
@@ -202,8 +200,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Submit the result for the current round based on Bitcoin price.
-     *      This can only be done after the round is locked.
+     * @notice Submit the result for the current round based on Bitcoin price.
+     * @dev This can only be done after the round is locked.
      * @param bitcoinPrice Bitcoin price at result time
      */
     function submitResult(uint256 bitcoinPrice) external onlyAdmin {
@@ -242,20 +240,19 @@ contract BitcoinOddEvenBettingPool is
     /**
      * @dev Internal utility: calculate the sum of all digits in a number.
      * @param number The number to calculate digit sum for
-     * @return The sum of all digits
+     * @return sum The sum of all digits
      */
-    function _calculateDigitSum(uint256 number) internal pure returns (uint256) {
-        uint256 sum = 0;
+    function _calculateDigitSum(uint256 number) internal pure returns (uint256 sum) {
+        sum = 0;
         while (number > 0) {
             sum += number % 10;
             number /= 10;
         }
-        return sum;
     }
 
     /**
-     * @dev Settle the current round, distribute rewards, and create a new round.
-     *      Rewards are credited to users' pendingRewards, not transferred directly.
+     * @notice Settle the current round, distribute rewards, and create a new round.
+     * @dev Rewards are credited to users' pendingRewards, not transferred directly.
      */
     function settleRound() external onlyAdmin {
         Round storage round = rounds[currentRoundId];
@@ -311,8 +308,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Claim all pending rewards for a user.
-     *      Users must call this to receive their winnings and referral rewards.
+     * @notice Claim all pending rewards for a user.
+     * @dev Users must call this to receive their winnings and referral rewards.
      */
     function claimRewards() external nonReentrant whenNotPaused {
         uint256 pendingAmount = userRewards[msg.sender].pendingRewards;
@@ -325,12 +322,45 @@ contract BitcoinOddEvenBettingPool is
         emit RewardClaimed(currentRoundId, msg.sender, pendingAmount);
     }
 
+    /**
+     * @notice Deploy the oddEvenVault contract.
+     * @param token_ The token address to be used by the vault.
+     * @param vault_ The address of the vault contract.
+     */
+    function deployVault(address token_, address vault_) external onlyOwner whenNotPaused {
+        oddEvenVault = IVault(vault_);
+        oddEvenVault.initialize(token_, address(this));
+        emit VaultCreated(token_, address(oddEvenVault));
+    }
+
     // ----------- View and Interface Functions -----------
 
-    function getUserBets(uint256 roundId, address user) external view override returns (Bet[] memory) {
+    /**
+     * @notice Returns all bets of a user for a given round.
+     * @param roundId The round ID.
+     * @param user The address of the user.
+     * @return bets Array of Bet structs for the given user and round.
+     */
+    function getUserBets(uint256 roundId, address user) external view override returns (Bet[] memory bets) {
         return userBets[roundId][user];
     }
 
+    /**
+     * @notice Returns detailed information about a round.
+     * @param roundId The round ID.
+     * @return id The round ID.
+     * @return startTime The round's start timestamp.
+     * @return lockTime The timestamp when betting locks.
+     * @return resultTime The timestamp when result is submitted.
+     * @return settleTime The timestamp when settlement is allowed.
+     * @return state The current state of the round.
+     * @return oddTotal Total amount bet on odd.
+     * @return evenTotal Total amount bet on even.
+     * @return result The result of the round (0 = ODD, 1 = EVEN).
+     * @return bitcoinPrice The Bitcoin price at result time.
+     * @return digitSum The digit sum of the Bitcoin price.
+     * @return isSettled Whether the round is settled.
+     */
     function getRoundInfo(uint256 roundId)
         external
         view
@@ -367,6 +397,17 @@ contract BitcoinOddEvenBettingPool is
         );
     }
 
+    /**
+     * @notice Returns summary info for the current round.
+     * @return id The round ID.
+     * @return startTime The round's start timestamp.
+     * @return lockTime The timestamp when betting locks.
+     * @return resultTime The timestamp when result is submitted.
+     * @return state The current state of the round.
+     * @return oddTotal Total amount bet on odd.
+     * @return evenTotal Total amount bet on even.
+     * @return timeRemaining Time remaining for the current phase (seconds).
+     */
     function getCurrentRound()
         external
         view
@@ -396,6 +437,7 @@ contract BitcoinOddEvenBettingPool is
         } else {
             remaining = 0;
         }
+
         return (
             round.id,
             round.startTime,
@@ -408,6 +450,13 @@ contract BitcoinOddEvenBettingPool is
         );
     }
 
+    /**
+     * @notice Returns user's reward info.
+     * @param user The address of the user.
+     * @return pendingRewards The amount of rewards pending for the user.
+     * @return claimedRewards The amount of rewards already claimed by the user.
+     * @return referralRewards The amount of referral rewards earned by the user.
+     */
     function getUserRewards(address user)
         external
         view
@@ -418,6 +467,17 @@ contract BitcoinOddEvenBettingPool is
         return (rewards.pendingRewards, rewards.claimedRewards, rewards.referralRewards);
     }
 
+    /**
+     * @notice Returns user's statistics.
+     * @param user The address of the user.
+     * @return totalBets The total number of bets placed by the user.
+     * @return totalBetAmount The total amount of bets placed by the user.
+     * @return totalWins The total number of wins by the user.
+     * @return totalWinAmount The total amount won by the user.
+     * @return totalLosses The total number of losses by the user.
+     * @return totalReferrals The total number of successful referrals by the user.
+     * @return totalReferralRewards The total referral rewards earned by the user.
+     */
     function getUserStats(address user)
         external
         view
@@ -444,15 +504,30 @@ contract BitcoinOddEvenBettingPool is
         );
     }
 
-    function getRoundBettorCount(uint256 roundId) external view override returns (uint256) {
+    /**
+     * @notice Returns the number of unique bettors in a round.
+     * @param roundId The round ID.
+     * @return count Number of unique bettors in the round.
+     */
+    function getRoundBettorCount(uint256 roundId) external view override returns (uint256 count) {
         return roundUsers[roundId].length;
     }
 
-    function getRoundTotalBets(uint256 roundId) external view override returns (uint256) {
+    /**
+     * @notice Returns the total bet amount in a round.
+     * @param roundId The round ID.
+     * @return totalBets The total amount bet in the round.
+     */
+    function getRoundTotalBets(uint256 roundId) external view override returns (uint256 totalBets) {
         Round storage round = rounds[roundId];
         return round.oddTotal + round.evenTotal;
     }
 
+    /**
+     * @notice Returns the win rate of a user (in basis points).
+     * @param user The address of the user.
+     * @return winRate The win rate (10000 = 100%).
+     */
     function getUserWinRate(address user) external view override returns (uint256 winRate) {
         UserStats storage stats = userStats[user];
         uint256 totalGames = stats.totalWins + stats.totalLosses;
@@ -462,6 +537,12 @@ contract BitcoinOddEvenBettingPool is
         return (stats.totalWins * 10000) / totalGames;
     }
 
+    /**
+     * @notice Returns the net profit and profit percentage of a user.
+     * @param user The address of the user.
+     * @return netProfit Net profit (winAmount - betAmount).
+     * @return profitPercentage Profit rate in basis points (10000 = 100%).
+     */
     function getUserProfitLoss(address user)
         external
         view
@@ -480,8 +561,8 @@ contract BitcoinOddEvenBettingPool is
     // ----------- Admin and Emergency Functions -----------
 
     /**
-     * @dev Set the platform fee percentage.
-     * @param _platformFeePercentage New fee percentage (based on 10000)
+     * @notice Set the platform fee percentage.
+     * @param _platformFeePercentage New fee percentage (basis points, 10000 = 100%).
      */
     function setPlatformFeePercentage(uint256 _platformFeePercentage) external onlyOwner {
         require(_platformFeePercentage <= 1000, "Fee too high");
@@ -492,8 +573,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Set the referral reward percentage.
-     * @param _referralPercentage New referral percentage (based on 10000)
+     * @notice Set the referral reward percentage.
+     * @param _referralPercentage New referral percentage (basis points, 10000 = 100%).
      */
     function setReferralPercentage(uint256 _referralPercentage) external onlyOwner {
         require(_referralPercentage <= 1000, "Referral percentage too high");
@@ -504,8 +585,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Set the round duration.
-     * @param _roundDuration New round duration in seconds
+     * @notice Set the round duration.
+     * @param _roundDuration New round duration in seconds.
      */
     function setRoundDuration(uint256 _roundDuration) external onlyOwner {
         require(_roundDuration >= 10 minutes, "Duration too short");
@@ -516,8 +597,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Add a new admin address.
-     * @param _admin Address to add as admin
+     * @notice Add a new admin address.
+     * @param _admin Address to add as admin.
      */
     function addAdmin(address _admin) external onlyOwner {
         require(_admin != address(0), "Invalid admin address");
@@ -527,8 +608,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Remove an admin address.
-     * @param _admin Address to remove from admins
+     * @notice Remove an admin address.
+     * @param _admin Address to remove from admins.
      */
     function removeAdmin(address _admin) external onlyOwner {
         require(admins[_admin], "Not an admin");
@@ -537,8 +618,8 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Withdraw platform fees to the owner via the oddEvenVault.
-     * @param amount Amount to withdraw (0 for all)
+     * @notice Withdraw platform fees to the owner via the oddEvenVault.
+     * @param amount Amount to withdraw (0 for all).
      */
     function withdrawPlatformFees(uint256 amount) external onlyOwner {
         uint256 withdrawAmount = amount == 0 ? totalPlatformFees : amount;
@@ -549,24 +630,16 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Pause the contract.
+     * @notice Pause the contract. Only owner can call.
      */
     function pause() external onlyOwner {
         _pause();
     }
 
     /**
-     * @dev Unpause the contract.
+     * @notice Unpause the contract. Only owner can call.
      */
     function unpause() external onlyOwner {
         _unpause();
-    }
-
-    /**
-     * @dev Emergency withdrawal function is not implemented for oddEvenVault-based custody.
-     *      Use withdrawPlatformFees for platform fees withdrawal.
-     */
-    function emergencyWithdraw(address token) external onlyOwner {
-        revert("Not implemented: use withdrawPlatformFees or oddEvenVault admin.");
     }
 }

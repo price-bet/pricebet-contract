@@ -586,16 +586,6 @@ contract OddEvenBettingPoolTest is Test {
     }
 
     /**
-     * @dev Tests emergency withdrawal functionality for the owner.
-     *      This will always revert as per the contract implementation.
-     */
-    function testEmergencyWithdraw() public {
-        vm.prank(owner);
-        vm.expectRevert("Not implemented: use withdrawPlatformFees or vault admin.");
-        pool.emergencyWithdraw(address(mockUSDT));
-    }
-
-    /**
      * @dev Tests retrieving the number of bettors for a round.
      */
     function testGetRoundBettorCount() public {

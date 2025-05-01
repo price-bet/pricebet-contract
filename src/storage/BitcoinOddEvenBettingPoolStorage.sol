@@ -141,5 +141,5 @@ abstract contract BitcoinOddEvenBettingPoolStorage {
     event AdminAdded(address indexed admin);
     event AdminRemoved(address indexed admin);
     event PlatformFeesWithdrawn(address indexed to, uint256 amount);
-    event EmergencyWithdrawal(address indexed token, address indexed to, uint256 amount);
+    event VaultCreated(address underlyingToken, address vault);
 }

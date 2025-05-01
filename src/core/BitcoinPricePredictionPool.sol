@@ -59,7 +59,6 @@ contract BitcoinPricePredictionPool is
         maxBetsPerRound = 20;
         pricePredictionVault = IVault(_vault);
 
-        emit VaultSet(_vault);
         emit PoolInitialized(_initialPoolAmount, launchTimestamp);
 
         // Optionally: start the first round here, or let admin call it later
@@ -73,7 +72,7 @@ contract BitcoinPricePredictionPool is
     }
 
     /// @notice Deploy the pricePredictionVault contract.
-    function deployRewardVault(address token_, address vault_) external onlyOwner whenNotPaused {
+    function deployVault(address token_, address vault_) external onlyOwner whenNotPaused {
         pricePredictionVault = IVault(vault_);
         pricePredictionVault.initialize(token_, address(this));
         emit VaultCreated(token_, address(pricePredictionVault));
