@@ -24,9 +24,6 @@ contract BitcoinPricePredictionPool is
     IBitcoinPricePredictionPool,
     BitcoinPricePredictionPoolStorage // <--- Make storage visible!
 {
-    /// @notice Vault contract for all user funds and reward management.
-    IVault public poolVault;
-
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {}
 
@@ -60,9 +57,8 @@ contract BitcoinPricePredictionPool is
         minBetAmount = _minBetAmount;
         launchTimestamp = block.timestamp;
         maxBetsPerRound = 20;
-        poolVault = IVault(_vault);
+        pricePredictionVault = IVault(_vault);
 
-        emit VaultSet(_vault);
         emit PoolInitialized(_initialPoolAmount, launchTimestamp);
 
         // Optionally: start the first round here, or let admin call it later
@@ -70,16 +66,16 @@ contract BitcoinPricePredictionPool is
     }
 
     function _deployVault(address underlyingToken, address vault_) internal {
-        poolVault = IVault(vault_);
-        poolVault.initialize(underlyingToken, address(this));
+        pricePredictionVault = IVault(vault_);
+        pricePredictionVault.initialize(underlyingToken, address(this));
         emit VaultCreated(underlyingToken, vault_);
     }
 
-    /// @notice Deploy the poolVault contract.
-    function deployRewardVault(address token_, address vault_) external onlyOwner whenNotPaused {
-        poolVault = IVault(vault_);
-        poolVault.initialize(token_, address(this));
-        emit VaultCreated(token_, address(poolVault));
+    /// @notice Deploy the pricePredictionVault contract.
+    function deployVault(address token_, address vault_) external onlyOwner whenNotPaused {
+        pricePredictionVault = IVault(vault_);
+        pricePredictionVault.initialize(token_, address(this));
+        emit VaultCreated(token_, address(pricePredictionVault));
     }
     /**
      * @notice Set the maximum number of bets per user per round (onlyOwner).
@@ -150,7 +146,7 @@ contract BitcoinPricePredictionPool is
 
     /**
      * @notice Batch place bets in the current round. Each bet is for minBetAmount, with a different predicted price.
-     *         All USDT is deposited to the poolVault, not held by this contract.
+     *         All USDT is deposited to the pricePredictionVault, not held by this contract.
      * @param _predictedPrices Array of predicted prices (length = number of bets).
      * @param _referrer Referrer address (zero address if no referrer).
      */
@@ -171,8 +167,8 @@ contract BitcoinPricePredictionPool is
         require(alreadyBetCount + _predictedPrices.length <= maxBetsPerRound, "Exceeds max bets per round");
 
         uint256 totalAmount = minBetAmount * _predictedPrices.length;
-        IERC20(usdtToken).approve(address(poolVault), totalAmount);
-        poolVault.deposit(msg.sender, totalAmount);
+        IERC20(usdtToken).approve(address(pricePredictionVault), totalAmount);
+        pricePredictionVault.deposit(msg.sender, totalAmount);
 
         for (uint256 i = 0; i < _predictedPrices.length; i++) {
             bets[currentRoundId][msg.sender].push(
@@ -270,7 +266,7 @@ contract BitcoinPricePredictionPool is
         uint256 winnerRewardEach = winnerTotalReward / winnerBetCount;
         for (uint256 i = 0; i < winnerBetCount; i++) {
             claimableWinnerReward[winners[i]] += winnerRewardEach;
-            poolVault.unlockBet(winners[i], winnerRewardEach);
+            pricePredictionVault.unlockBet(winners[i], winnerRewardEach);
             emit RewardBooked(_roundId, winners[i], winnerRewardEach, "Winner");
         }
 
@@ -301,7 +297,7 @@ contract BitcoinPricePredictionPool is
                 if (!alreadyPaid) {
                     uint256 refReward = (pool * REFERRAL_PERCENTAGE) / 100;
                     claimableWinnerReferralReward[referrer] += refReward;
-                    poolVault.unlockBet(referrer, refReward);
+                    pricePredictionVault.unlockBet(referrer, refReward);
                     totalWinnerRefReward += refReward;
                     emit RewardBooked(_roundId, referrer, refReward, "WinnerReferral");
                 }
@@ -341,7 +337,7 @@ contract BitcoinPricePredictionPool is
             uint256 refReward = (refBetSum[i] * REFERRAL_PERCENTAGE) / 100;
             if (refReward > 0) {
                 claimableReferralBetReward[refAddrList[i]] += refReward;
-                poolVault.unlockBet(refAddrList[i], refReward);
+                pricePredictionVault.unlockBet(refAddrList[i], refReward);
                 totalReferralRewards += refReward;
                 emit RewardBooked(_roundId, refAddrList[i], refReward, "ReferralBet");
             }
@@ -355,7 +351,7 @@ contract BitcoinPricePredictionPool is
 
     /**
      * @notice Users can claim all accumulated rewards (winner, winner referral, referral bet).
-     *         This function triggers a poolVault withdrawal to the user and resets their bookkeeping balances.
+     *         This function triggers a pricePredictionVault withdrawal to the user and resets their bookkeeping balances.
      */
     function claimAllRewards() external nonReentrant {
         uint256 total = claimableWinnerReward[msg.sender] + claimableWinnerReferralReward[msg.sender]
@@ -364,37 +360,37 @@ contract BitcoinPricePredictionPool is
         claimableWinnerReward[msg.sender] = 0;
         claimableWinnerReferralReward[msg.sender] = 0;
         claimableReferralBetReward[msg.sender] = 0;
-        poolVault.withdraw(msg.sender, msg.sender, total);
+        pricePredictionVault.withdraw(msg.sender, msg.sender, total);
         emit RewardClaimed(msg.sender, total);
     }
 
     /**
-     * @notice Platform owner claims accumulated platform fee via poolVault.
+     * @notice Platform owner claims accumulated platform fee via pricePredictionVault.
      * @param to Address to receive the platform fee.
      */
     function claimPlatformFee(address to) external onlyOwner nonReentrant {
         require(platformFee > 0, "No platform fee");
         uint256 fee = platformFee;
         platformFee = 0;
-        poolVault.unlockBet(to, fee);
-        poolVault.withdraw(to, to, fee);
+        pricePredictionVault.unlockBet(to, fee);
+        pricePredictionVault.withdraw(to, to, fee);
         emit PlatformFeeClaimed(to, fee);
     }
 
     /**
-     * @notice Replenish the pool (only callable by owner). USDT is deposited to the poolVault.
+     * @notice Replenish the pool (only callable by owner). USDT is deposited to the pricePredictionVault.
      * @param _amount Amount to add.
      */
     function replenishPool(uint256 _amount) external onlyOwner whenNotPaused {
         require(_amount > 0, "Amount must be greater than 0");
-        IERC20(usdtToken).approve(address(poolVault), _amount);
-        poolVault.deposit(msg.sender, _amount);
+        IERC20(usdtToken).approve(address(pricePredictionVault), _amount);
+        pricePredictionVault.deposit(msg.sender, _amount);
 
         if (_amount > initialPoolAmount) {
             initialPoolAmount = _amount;
         }
 
-        emit PoolReplenished(_amount, IERC20(usdtToken).balanceOf(address(poolVault)));
+        emit PoolReplenished(_amount, IERC20(usdtToken).balanceOf(address(pricePredictionVault)));
     }
 
     /**
@@ -408,7 +404,7 @@ contract BitcoinPricePredictionPool is
 
     /**
      * @notice Cancel the current round (for emergency use, only callable by owner).
-     *         Refunds all bets to users via poolVault unlock and withdraw.
+     *         Refunds all bets to users via pricePredictionVault unlock and withdraw.
      */
     function cancelCurrentRound() external onlyOwner {
         Round storage round = rounds[currentRoundId];
@@ -423,8 +419,8 @@ contract BitcoinPricePredictionPool is
             for (uint256 j = 0; j < userBets.length; j++) {
                 uint256 betAmount = userBets[j].amount;
                 if (betAmount > 0) {
-                    poolVault.unlockBet(bettor, betAmount);
-                    poolVault.withdraw(bettor, bettor, betAmount);
+                    pricePredictionVault.unlockBet(bettor, betAmount);
+                    pricePredictionVault.withdraw(bettor, bettor, betAmount);
                 }
             }
         }
@@ -538,7 +534,7 @@ contract BitcoinPricePredictionPool is
 
     /**
      * @notice Get overall pool statistics for frontend/statistical use.
-     * @return poolTotalBalance Current pool balance in poolVault.
+     * @return poolTotalBalance Current pool balance in pricePredictionVault.
      * @return totalPlatformFee Total platform fee accumulated.
      * @return runningDays Number of days since contract launch.
      * @return minBetAmount_ Current minimum bet amount.
@@ -555,7 +551,7 @@ contract BitcoinPricePredictionPool is
             uint256 maxBetsPerRound_
         )
     {
-        poolTotalBalance = IERC20(usdtToken).balanceOf(address(poolVault));
+        poolTotalBalance = IERC20(usdtToken).balanceOf(address(pricePredictionVault));
         totalPlatformFee = platformFee;
         runningDays = (block.timestamp - launchTimestamp) / SECONDS_PER_DAY;
         minBetAmount_ = minBetAmount;

@@ -2,6 +2,7 @@
 pragma solidity ^0.8.19;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IVault} from "../interfaces/IVault.sol";
 
 /**
  * @title BitcoinOddEvenBettingPoolStorage
@@ -74,6 +75,9 @@ abstract contract BitcoinOddEvenBettingPoolStorage {
         uint256 totalReferralRewards; // Total referral rewards earned
     }
 
+    /// @notice Vault contract for all user funds and reward management.
+    IVault public oddEvenVault;
+
     // USDT token contract
     IERC20 public usdtToken;
 
@@ -110,6 +114,9 @@ abstract contract BitcoinOddEvenBettingPoolStorage {
     // Mapping of user rewards (including pending and referral rewards)
     mapping(address => UserRewards) public userRewards;
 
+    // Mapping of user => referrer (1-1)
+    mapping(address => address) public userReferrers;
+
     // Mapping of admin addresses
     mapping(address => bool) public admins;
 
@@ -134,5 +141,5 @@ abstract contract BitcoinOddEvenBettingPoolStorage {
     event AdminAdded(address indexed admin);
     event AdminRemoved(address indexed admin);
     event PlatformFeesWithdrawn(address indexed to, uint256 amount);
-    event EmergencyWithdrawal(address indexed token, address indexed to, uint256 amount);
+    event VaultCreated(address underlyingToken, address vault);
 }

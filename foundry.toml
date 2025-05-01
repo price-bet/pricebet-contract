@@ -7,6 +7,8 @@ optimizer = true
 optimizer_runs = 200
 via_ir = true
 gas_reports = ["BitcoinPricePredictionPool"]
+allow_paths = ["script/deployments", "out"]
+fs_permissions = [{ access = "read-write", path = "script/deployments" }]
 
 [profile.ci]
 verbosity = 4
@@ -15,8 +17,3 @@ verbosity = 4
 ethereum = "${ETH_RPC_URL}"
 polygon = "${POLYGON_RPC_URL}"
 bsc = "${BSC_RPC_URL}"
-
-[etherscan]
-ethereum = { key = "${ETHERSCAN_API_KEY}" }
-polygon = { key = "${POLYGONSCAN_API_KEY}" }
-bsc = { key = "${BSCSCAN_API_KEY}" }

@@ -46,7 +46,7 @@ contract VaultStorage {
     event ConsumedTvlChanged(uint256 consumed);
 
     event VaultCreated(address underlyingToken, address vault);
-    /// @dev Storage gap for future upgrade compatibility.
 
+    /// @dev Storage gap for future upgrade compatibility.
     uint256[40] private __gap;
 }
