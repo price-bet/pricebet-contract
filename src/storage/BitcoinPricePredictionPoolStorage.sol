@@ -1,20 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
+import {CommonStorage} from "./CommonStorage.sol";
 import {IVault} from "../interfaces/IVault.sol";
-
 /// @title Storage for Bitcoin Price Prediction Pool
 /// @notice Defines all state variables, types, and events used in the logic contract.
-abstract contract BitcoinPricePredictionPoolStorage {
-    /// @notice Status of each prediction round.
-    enum RoundStatus {
-        BETTING, // Bets are open
-        WAITING, // Waiting for result
-        RESULTED, // Result has been set
-        CANCELLED // Round cancelled
 
-    }
-
+abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
     /// @notice Information about each prediction round.
     struct Round {
         uint256 id; // Round ID
@@ -43,9 +35,6 @@ abstract contract BitcoinPricePredictionPoolStorage {
     /// @notice Vault contract for all user funds and reward management.
     IVault public pricePredictionVault;
 
-    /// @notice USDT token contract address.
-    address public usdtToken;
-
     /// @notice Minimum bet amount (in USDT smallest unit).
     uint256 public minBetAmount;
 
@@ -55,9 +44,6 @@ abstract contract BitcoinPricePredictionPoolStorage {
     /// @notice Initial pool amount (at contract deployment).
     uint256 public initialPoolAmount;
 
-    /// @notice Current round ID.
-    uint256 public currentRoundId;
-
     /// @notice Contract launch timestamp.
     uint256 public launchTimestamp;
 
@@ -66,12 +52,6 @@ abstract contract BitcoinPricePredictionPoolStorage {
 
     /// @notice Number of seconds in one day.
     uint256 public constant SECONDS_PER_DAY = 86400;
-
-    /// @notice Winner reward percentage (e.g. 70%).
-    uint256 public constant WINNER_PERCENTAGE = 70;
-
-    /// @notice Referral reward percentage (e.g. 5%).
-    uint256 public constant REFERRAL_PERCENTAGE = 5;
 
     /// @notice Claimable reward for winners.
     mapping(address => uint256) public claimableWinnerReward;
@@ -106,13 +86,7 @@ abstract contract BitcoinPricePredictionPoolStorage {
     /// @notice Mapping from round ID to closest predicted price (for closest mode).
     mapping(uint256 => uint256) public closestPrice;
 
-    /// @notice  Mapping of user => referrer (1-1)
-    mapping(address => address) public userReferrers;
-
     // ---------------- Events ----------------
-
-    /// @notice Emitted when the vault address is set.
-    event VaultSet(address indexed vault);
 
     /// @notice Emitted when the pool is initialized.
     event PoolInitialized(uint256 amount, uint256 timestamp);
@@ -131,9 +105,6 @@ abstract contract BitcoinPricePredictionPoolStorage {
     /// @notice Emitted when a reward is booked for a user.
     event RewardBooked(uint256 indexed roundId, address indexed user, uint256 amount, string rewardType);
 
-    /// @notice Emitted when a user claims rewards.
-    event RewardClaimed(address indexed user, uint256 amount);
-
     /// @notice Emitted when the pool is replenished by the owner.
     event PoolReplenished(uint256 amount, uint256 newBalance);
 
@@ -145,9 +116,4 @@ abstract contract BitcoinPricePredictionPoolStorage {
 
     /// @notice Emitted when the maximum bets per round is changed.
     event MaxBetsPerRoundChanged(uint256 newMax);
-
-    /// @dev Emitted when a new vault is created.
-    /// @param vault The address of the vault that has been added.
-    /// @param underlyingToken The underlying token of vault.
-    event VaultCreated(address underlyingToken, address vault);
 }

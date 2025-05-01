@@ -47,7 +47,7 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
             uint256 lockTime,
             uint256 resultTime,
             uint256 settleTime,
-            BitcoinOddEvenBettingPoolStorage.RoundState state,
+            BitcoinOddEvenBettingPoolStorage.RoundStatus state,
             uint256 oddTotal,
             uint256 evenTotal,
             BitcoinOddEvenBettingPoolStorage.BetType result,
@@ -75,7 +75,7 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
             uint256 startTime,
             uint256 lockTime,
             uint256 resultTime,
-            BitcoinOddEvenBettingPoolStorage.RoundState state,
+            BitcoinOddEvenBettingPoolStorage.RoundStatus state,
             uint256 oddTotal,
             uint256 evenTotal,
             uint256 timeRemaining

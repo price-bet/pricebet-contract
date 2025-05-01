@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
+import "@openzeppelin/contracts/utils/math/Math.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
@@ -9,13 +10,14 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IVault} from "../interfaces/IVault.sol";
 import {IBitcoinPricePredictionPool} from "../interfaces/IBitcoinPricePredictionPool.sol";
 import {BitcoinPricePredictionPoolStorage} from "../storage/BitcoinPricePredictionPoolStorage.sol";
-
+import {CommonStorage} from "../storage/CommonStorage.sol";
 /**
  * @title BitcoinPricePredictionPool
  * @notice Bitcoin price prediction pool with batch betting, reward distribution, and Vault-based asset management.
  * @dev All asset custody, deposit, unlock, and withdrawal are handled by the Vault contract.
  *      All events, enums, structs, and mappings are declared in the Storage contract.
  */
+
 contract BitcoinPricePredictionPool is
     Initializable,
     PausableUpgradeable,
@@ -52,7 +54,7 @@ contract BitcoinPricePredictionPool is
         require(_minBetAmount > 0, "Min bet amount must be greater than 0");
         require(_owner != address(0), "Invalid owner address");
 
-        usdtToken = _usdtToken;
+        usdtToken = IERC20(_usdtToken);
         initialPoolAmount = _initialPoolAmount;
         minBetAmount = _minBetAmount;
         launchTimestamp = block.timestamp;
@@ -101,8 +103,7 @@ contract BitcoinPricePredictionPool is
         if (currentRoundId > 0) {
             Round storage lastRound = rounds[currentRoundId];
             require(
-                lastRound.status == RoundStatus.RESULTED || lastRound.status == RoundStatus.CANCELLED
-                    || block.timestamp > lastRound.settleTime,
+                lastRound.status == RoundStatus.RESULTED || block.timestamp > lastRound.settleTime,
                 "Previous round not finished"
             );
         }
@@ -183,7 +184,7 @@ contract BitcoinPricePredictionPool is
         round.totalBetCount += _predictedPrices.length;
 
         if (block.timestamp > round.endBettingTime) {
-            round.status = RoundStatus.WAITING;
+            round.status = RoundStatus.LOCKED;
         }
     }
 
@@ -195,7 +196,7 @@ contract BitcoinPricePredictionPool is
     function setRoundResult(uint256 _roundId, uint256 _resultPrice) external onlyOwner whenNotPaused {
         Round storage round = rounds[_roundId];
 
-        require(round.status == RoundStatus.BETTING || round.status == RoundStatus.WAITING, "Invalid round status");
+        require(round.status == RoundStatus.BETTING || round.status == RoundStatus.LOCKED, "Invalid round status");
         require(block.timestamp >= round.resultTime, "Too early to set result");
         require(_resultPrice > 0, "Invalid result price");
 
@@ -350,18 +351,48 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Users can claim all accumulated rewards (winner, winner referral, referral bet).
-     *         This function triggers a pricePredictionVault withdrawal to the user and resets their bookkeeping balances.
+     * @notice Allows users to claim a specific amount of their accumulated rewards
+     * @dev This includes winner rewards, winner referral rewards, and referral bet rewards
+     * @dev Function is protected against reentrancy attacks and only works when contract is not paused
+     * @param amount The specific amount of rewards to claim
      */
-    function claimAllRewards() external nonReentrant {
+    function claimRewards(uint256 amount) external override nonReentrant whenNotPaused {
+        // Calculate total rewards from all sources
         uint256 total = claimableWinnerReward[msg.sender] + claimableWinnerReferralReward[msg.sender]
             + claimableReferralBetReward[msg.sender];
+
+        // Ensure user has rewards to claim
         require(total > 0, "No rewards to claim");
-        claimableWinnerReward[msg.sender] = 0;
-        claimableWinnerReferralReward[msg.sender] = 0;
-        claimableReferralBetReward[msg.sender] = 0;
-        pricePredictionVault.withdraw(msg.sender, msg.sender, total);
-        emit RewardClaimed(msg.sender, total);
+
+        // Ensure requested amount is not greater than available rewards
+        require(amount <= total, "Amount exceeds available rewards");
+
+        // Calculate how much to deduct from each reward type
+        uint256 remainingAmount = amount;
+
+        // First deduct from winner reward
+        uint256 winnerRewardDeduction = Math.min(claimableWinnerReward[msg.sender], remainingAmount);
+        claimableWinnerReward[msg.sender] -= winnerRewardDeduction;
+        remainingAmount -= winnerRewardDeduction;
+
+        // Then deduct from winner referral reward if needed
+        if (remainingAmount > 0) {
+            uint256 winnerReferralRewardDeduction = Math.min(claimableWinnerReferralReward[msg.sender], remainingAmount);
+            claimableWinnerReferralReward[msg.sender] -= winnerReferralRewardDeduction;
+            remainingAmount -= winnerReferralRewardDeduction;
+        }
+
+        // Finally deduct from referral bet reward if needed
+        if (remainingAmount > 0) {
+            uint256 referralBetRewardDeduction = Math.min(claimableReferralBetReward[msg.sender], remainingAmount);
+            claimableReferralBetReward[msg.sender] -= referralBetRewardDeduction;
+        }
+
+        // Withdraw the specified amount from vault to the user
+        pricePredictionVault.withdraw(msg.sender, msg.sender, amount);
+
+        // Emit event for the claimed rewards
+        emit RewardClaimed(msg.sender, amount);
     }
 
     /**
@@ -400,32 +431,6 @@ contract BitcoinPricePredictionPool is
     function setMinBetAmount(uint256 _minBetAmount) external onlyOwner whenNotPaused {
         require(_minBetAmount > 0, "Min bet amount must be greater than 0");
         minBetAmount = _minBetAmount;
-    }
-
-    /**
-     * @notice Cancel the current round (for emergency use, only callable by owner).
-     *         Refunds all bets to users via pricePredictionVault unlock and withdraw.
-     */
-    function cancelCurrentRound() external onlyOwner {
-        Round storage round = rounds[currentRoundId];
-        require(round.status == RoundStatus.BETTING || round.status == RoundStatus.WAITING, "Cannot cancel this round");
-
-        round.status = RoundStatus.CANCELLED;
-
-        address[] memory bettors = roundBettors[currentRoundId];
-        for (uint256 i = 0; i < bettors.length; i++) {
-            address bettor = bettors[i];
-            Bet[] storage userBets = bets[currentRoundId][bettor];
-            for (uint256 j = 0; j < userBets.length; j++) {
-                uint256 betAmount = userBets[j].amount;
-                if (betAmount > 0) {
-                    pricePredictionVault.unlockBet(bettor, betAmount);
-                    pricePredictionVault.withdraw(bettor, bettor, betAmount);
-                }
-            }
-        }
-
-        startNewRound();
     }
 
     /**
@@ -484,6 +489,33 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
+     * @notice Get comprehensive statistics for a user
+     * @param user Address of the user
+     * @return totalBets Total number of bets placed by the user
+     * @return totalBetAmount Total amount bet by the user
+     * @return totalWins Total number of winning bets
+     * @return totalWinAmount Total amount won by the user
+     * @return totalLosses Total number of losing bets
+     * @return totalReferrals Total number of referrals made by the user
+     * @return totalReferralRewards Total referral rewards earned by the user
+     */
+    function getUserStats(address user)
+        external
+        view
+        returns (
+            uint256 totalBets,
+            uint256 totalBetAmount,
+            uint256 totalWins,
+            uint256 totalWinAmount,
+            uint256 totalLosses,
+            uint256 totalReferrals,
+            uint256 totalReferralRewards
+        )
+    {
+        // TODO
+    }
+
+    /**
      * @notice Get all bets of a user in a round.
      * @param _roundId Round ID.
      * @param _user User address.
@@ -495,6 +527,53 @@ contract BitcoinPricePredictionPool is
         returns (BitcoinPricePredictionPoolStorage.Bet[] memory betsArray)
     {
         return bets[_roundId][_user];
+    }
+
+    /**
+     * @notice Get user's win rate (wins / total bets * 10000)
+     * @param user Address of the user
+     * @return winRate User's win rate, multiplied by 10000 (e.g. 5000 = 50%)
+     */
+    function getUserWinRate(address user) external view returns (uint256 winRate) {
+        // TODO
+    }
+
+    /**
+     * @notice Returns user's reward info.
+     * @param user The address of the user.
+     * @return pendingRewards The amount of rewards pending for the user.
+     * @return claimedRewards The amount of rewards already claimed by the user.
+     * @return referralRewards The amount of referral rewards earned by the user.
+     */
+    function getUserRewards(address user)
+        external
+        view
+        override
+        returns (uint256 pendingRewards, uint256 claimedRewards, uint256 referralRewards)
+    {
+        UserRewards storage rewards = userRewards[user];
+        return (rewards.pendingRewards, rewards.claimedRewards, rewards.referralRewards);
+    }
+
+    /**
+     * @notice Returns the net profit and profit percentage of a user.
+     * @param user The address of the user.
+     * @return netProfit Net profit (winAmount - betAmount).
+     * @return profitPercentage Profit rate in basis points (10000 = 100%).
+     */
+    function getUserProfitLoss(address user)
+        external
+        view
+        override
+        returns (int256 netProfit, int256 profitPercentage)
+    {
+        // UserStats storage stats = userStats[user];
+        // if (stats.totalBetAmount == 0) {
+        //     return (0, 0);
+        // }
+        // netProfit = int256(stats.totalWinAmount) - int256(stats.totalBetAmount);
+        // profitPercentage = (netProfit * 10000) / int256(stats.totalBetAmount);
+        return (netProfit, profitPercentage);
     }
 
     /**

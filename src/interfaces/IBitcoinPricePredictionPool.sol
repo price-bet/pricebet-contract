@@ -12,9 +12,6 @@ interface IBitcoinPricePredictionPool is IUserStats {
     /// @param referrer Referrer address (zero address if none).
     function placeBets(uint256[] calldata predictedPrices, address referrer) external;
 
-    /// @notice Claim all accumulated rewards for the caller.
-    function claimAllRewards() external;
-
     /// @notice Claim the accumulated platform fee (owner only).
     /// @param to Address to receive the platform fee.
     function claimPlatformFee(address to) external;
@@ -30,9 +27,6 @@ interface IBitcoinPricePredictionPool is IUserStats {
     /// @notice Set the maximum number of bets per user per round (owner only).
     /// @param maxBets New maximum bets per round.
     function setMaxBetsPerRound(uint256 maxBets) external;
-
-    /// @notice Cancel the current round and refund all bets (owner only).
-    function cancelCurrentRound() external;
 
     /// @notice Pause the contract (owner only).
     function pause() external;

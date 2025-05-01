@@ -95,7 +95,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(id, 1);
         assertEq(totalBets, 0);
         assertEq(totalBetCount, 0);
-        assertEq(uint256(status), uint256(BitcoinPricePredictionPoolStorage.RoundStatus.BETTING));
+        assertEq(uint256(status), uint256(CommonStorage.RoundStatus.BETTING));
         assertFalse(isLastRound);
         assertFalse(isClosestMode);
     }
@@ -239,19 +239,19 @@ contract BitcoinPricePredictionPoolTest is Test {
         // User1 claims all rewards (winner)
         uint256 user1InitialBalance = mockUSDT.balanceOf(user1);
         vm.prank(user1);
-        pool.claimAllRewards();
+        pool.claimRewards(user1InitialBalance);
         assertEq(mockUSDT.balanceOf(user1), user1InitialBalance + winnerRewardEach);
 
         // User2 claims all rewards (winner, no referral)
         uint256 user2InitialBalance = mockUSDT.balanceOf(user2);
         vm.prank(user2);
-        pool.claimAllRewards();
+        pool.claimRewards(user2InitialBalance);
         assertEq(mockUSDT.balanceOf(user2), user2InitialBalance + winnerRewardEach);
 
         // Referrer claims referral reward
         uint256 referrerInitialBalance = mockUSDT.balanceOf(referrer);
         vm.prank(referrer);
-        pool.claimAllRewards();
+        pool.claimRewards(referrerInitialBalance);
         assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + referrerReward);
     }
 
@@ -328,32 +328,6 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(pool.minBetAmount(), newMinBet);
     }
 
-    /// @notice Test canceling the current round and refund
-    function testCancelCurrentRound() public {
-        uint256[] memory prices = new uint256[](1);
-        prices[0] = 8797656;
-
-        // Place bet
-        vm.prank(user1);
-        pool.placeBets(prices, address(0));
-
-        uint256 user1InitialBalance = mockUSDT.balanceOf(user1);
-        uint256 poolInitialBalance = pool.poolBalance();
-
-        // Cancel current round
-        vm.prank(owner);
-        pool.cancelCurrentRound();
-
-        // Verify user received refund
-        assertEq(mockUSDT.balanceOf(user1), user1InitialBalance + MIN_BET);
-
-        // Verify pool balance decreased
-        assertEq(pool.poolBalance(), poolInitialBalance - MIN_BET);
-
-        // Verify new round started
-        assertEq(pool.currentRoundId(), 2);
-    }
-
     /// @notice Test final round closest mode activation
     function testFinalRoundClosestMode() public {
         // Simulate approaching 200-day limit
@@ -401,10 +375,6 @@ contract BitcoinPricePredictionPoolTest is Test {
         vm.expectRevert();
         vm.prank(user1);
         pool.setMinBetAmount(2 * 10 ** 6);
-
-        vm.expectRevert();
-        vm.prank(user1);
-        pool.cancelCurrentRound();
 
         vm.expectRevert();
         vm.prank(user1);

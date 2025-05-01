@@ -57,4 +57,10 @@ interface IUserStats {
      * @return profitPercentage Profit percentage in basis points.
      */
     function getUserProfitLoss(address user) external view returns (int256 netProfit, int256 profitPercentage);
+
+    /**
+     * @dev Claim a specific amount of pending rewards.
+     * @param amount The amount of rewards to claim (cannot exceed available pending rewards).
+     */
+    function claimRewards(uint256 amount) external;
 }
