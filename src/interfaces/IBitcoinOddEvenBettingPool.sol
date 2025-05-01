@@ -94,4 +94,27 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
      * @return Total amount bet.
      */
     function getRoundTotalBets(uint256 roundId) external view returns (uint256);
+
+    /**
+     * @notice Get the current round's reward information
+     * @return roundId Current round ID
+     * @return totalPool Total pool amount (odd + even bets)
+     * @return winnerRewardTotal Total reward allocated for winners (if any)
+     * @return oddPotentialReward Potential reward if ODD wins (per MIN_BET_AMOUNT)
+     * @return evenPotentialReward Potential reward if EVEN wins (per MIN_BET_AMOUNT)
+     * @return referralRewardTotal Total referral rewards available
+     * @return status Current round status
+     */
+    function getCurrentRoundRewards()
+        external
+        view
+        returns (
+            uint256 roundId,
+            uint256 totalPool,
+            uint256 winnerRewardTotal,
+            uint256 oddPotentialReward,
+            uint256 evenPotentialReward,
+            uint256 referralRewardTotal,
+            CommonStorage.RoundStatus status
+        );
 }

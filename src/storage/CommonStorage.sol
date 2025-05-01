@@ -18,8 +18,6 @@ abstract contract CommonStorage {
         SETTLED
     }
 
-    // --------------------- Common Structs ---------------------
-
     /**
      * @dev Struct for user rewards.
      */

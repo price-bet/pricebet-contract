@@ -353,6 +353,68 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
+     * @notice Get the current round's reward information
+     * @return roundId Current round ID
+     * @return totalPool Total pool amount (odd + even bets)
+     * @return winnerRewardTotal Total reward allocated for winners (if any)
+     * @return oddPotentialReward Potential reward if ODD wins (per MIN_BET_AMOUNT)
+     * @return evenPotentialReward Potential reward if EVEN wins (per MIN_BET_AMOUNT)
+     * @return referralRewardTotal Total referral rewards available
+     * @return status Current round status
+     */
+    function getCurrentRoundRewards()
+        external
+        view
+        returns (
+            uint256 roundId,
+            uint256 totalPool,
+            uint256 winnerRewardTotal,
+            uint256 oddPotentialReward,
+            uint256 evenPotentialReward,
+            uint256 referralRewardTotal,
+            RoundStatus status
+        )
+    {
+        Round storage round = rounds[currentRoundId];
+
+        // Calculate total pool (odd + even bets)
+        totalPool = round.oddTotal + round.evenTotal;
+
+        // Calculate total winner reward (WINNER_PERCENTAGE% of the pool)
+        winnerRewardTotal = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+
+        // Calculate total referral reward
+        referralRewardTotal = (totalPool * referralPercentage) / PERCENTAGE_DENOMINATOR;
+
+        // Calculate potential reward per unit bet for each outcome
+        oddPotentialReward = 0;
+        evenPotentialReward = 0;
+
+        // Only calculate potential rewards if there are bets
+        if (totalPool > 0) {
+            // If ODD wins, calculate reward per MIN_BET_AMOUNT
+            if (round.oddTotal > 0) {
+                oddPotentialReward = (winnerRewardTotal * MIN_BET_AMOUNT) / round.oddTotal;
+            }
+
+            // If EVEN wins, calculate reward per MIN_BET_AMOUNT
+            if (round.evenTotal > 0) {
+                evenPotentialReward = (winnerRewardTotal * MIN_BET_AMOUNT) / round.evenTotal;
+            }
+        }
+
+        return (
+            currentRoundId,
+            totalPool,
+            winnerRewardTotal,
+            oddPotentialReward,
+            evenPotentialReward,
+            referralRewardTotal,
+            round.state
+        );
+    }
+
+    /**
      * @notice Returns detailed information about a round.
      * @param roundId The round ID.
      * @return id The round ID.

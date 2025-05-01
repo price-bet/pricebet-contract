@@ -103,4 +103,25 @@ interface IBitcoinPricePredictionPool is IUserStats {
             uint256 minBetAmount_,
             uint256 maxBetsPerRound_
         );
+
+    /**
+     * @notice Get the current round's reward information
+     * @return roundId Current round ID
+     * @return totalPool Total pool amount (initial pool + current round bets)
+     * @return winnerRewardTotal Total reward allocated for winners (if any)
+     * @return winnerRewardPerBet Estimated reward per winning bet (if winners exist)
+     * @return referralRewardTotal Total referral rewards available
+     * @return status Current round status
+     */
+    function getCurrentRoundRewards()
+        external
+        view
+        returns (
+            uint256 roundId,
+            uint256 totalPool,
+            uint256 winnerRewardTotal,
+            uint256 winnerRewardPerBet,
+            uint256 referralRewardTotal,
+            CommonStorage.RoundStatus status
+        );
 }

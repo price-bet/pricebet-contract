@@ -171,17 +171,36 @@ contract BitcoinPricePredictionPool is
         IERC20(usdtToken).approve(address(pricePredictionVault), totalAmount);
         pricePredictionVault.deposit(msg.sender, totalAmount);
 
+        // Record referrer if this is the user's first bet
+        if (userReferrers[msg.sender] == address(0) && _referrer != address(0)) {
+            userReferrers[msg.sender] = _referrer;
+        }
+        address fixedReferrer = userReferrers[msg.sender];
+        // Update user statistics for bets
+        userStats[msg.sender].totalBets += _predictedPrices.length;
+        userStats[msg.sender].totalBetAmount += totalAmount;
         for (uint256 i = 0; i < _predictedPrices.length; i++) {
             bets[currentRoundId][msg.sender].push(
-                Bet({amount: minBetAmount, predictedPrice: _predictedPrices[i], claimed: false, referrer: _referrer})
+                Bet({amount: minBetAmount, predictedPrice: _predictedPrices[i], claimed: false, referrer: fixedReferrer})
             );
             priceToUsers[currentRoundId][_predictedPrices[i]].push(msg.sender);
             roundBettors[currentRoundId].push(msg.sender);
 
-            emit BetPlaced(currentRoundId, msg.sender, minBetAmount, _predictedPrices[i], _referrer);
+            emit BetPlaced(currentRoundId, msg.sender, minBetAmount, _predictedPrices[i], fixedReferrer);
         }
         round.totalBets += totalAmount;
         round.totalBetCount += _predictedPrices.length;
+        // Process referral reward using the recorded referrer only (if set and not zero)
+        if (fixedReferrer != address(0) && REFERRAL_PERCENTAGE > 0) {
+            uint256 referralReward = (totalAmount * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+            if (referralReward > 0) {
+                userRewards[fixedReferrer].referralRewards += referralReward;
+                userRewards[fixedReferrer].pendingRewards += referralReward;
+                userStats[fixedReferrer].totalReferrals += _predictedPrices.length;
+                userStats[fixedReferrer].totalReferralRewards += referralReward;
+                emit ReferralRewardPaid(fixedReferrer, msg.sender, referralReward);
+            }
+        }
 
         if (block.timestamp > round.endBettingTime) {
             round.status = RoundStatus.LOCKED;
@@ -268,6 +287,9 @@ contract BitcoinPricePredictionPool is
         for (uint256 i = 0; i < winnerBetCount; i++) {
             claimableWinnerReward[winners[i]] += winnerRewardEach;
             pricePredictionVault.unlockBet(winners[i], winnerRewardEach);
+            // Update user statistics for wins
+            userStats[winners[i]].totalWins += 1;
+            userStats[winners[i]].totalWinAmount += winnerRewardEach;
             emit RewardBooked(_roundId, winners[i], winnerRewardEach, "Winner");
         }
 
@@ -348,6 +370,21 @@ contract BitcoinPricePredictionPool is
             uint256 fee = pool - distributed;
             platformFee += fee;
         }
+        // Update losses for non-winners
+        for (uint256 i = 0; i < bettors.length; i++) {
+            address bettor = bettors[i];
+            bool isWinner = false;
+            for (uint256 j = 0; j < winnerBetCount; j++) {
+                if (winners[j] == bettor) {
+                    isWinner = true;
+                    break;
+                }
+            }
+            if (!isWinner) {
+                Bet[] storage userBets = bets[_roundId][bettor];
+                userStats[bettor].totalLosses += userBets.length;
+            }
+        }
     }
 
     /**
@@ -387,6 +424,9 @@ contract BitcoinPricePredictionPool is
             uint256 referralBetRewardDeduction = Math.min(claimableReferralBetReward[msg.sender], remainingAmount);
             claimableReferralBetReward[msg.sender] -= referralBetRewardDeduction;
         }
+        // Update user rewards tracking
+        userRewards[msg.sender].pendingRewards -= amount;
+        userRewards[msg.sender].claimedRewards += amount;
 
         // Withdraw the specified amount from vault to the user
         pricePredictionVault.withdraw(msg.sender, msg.sender, amount);
@@ -512,7 +552,16 @@ contract BitcoinPricePredictionPool is
             uint256 totalReferralRewards
         )
     {
-        // TODO
+        UserStats storage stats = userStats[user];
+        return (
+            stats.totalBets,
+            stats.totalBetAmount,
+            stats.totalWins,
+            stats.totalWinAmount,
+            stats.totalLosses,
+            stats.totalReferrals,
+            stats.totalReferralRewards
+        );
     }
 
     /**
@@ -530,12 +579,59 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
+     * @notice Get the current round's reward information
+     * @return roundId Current round ID
+     * @return totalPool Total pool amount (initial pool + current round bets)
+     * @return winnerRewardTotal Total reward allocated for winners (if any)
+     * @return winnerRewardPerBet Estimated reward per winning bet (if winners exist)
+     * @return referralRewardTotal Total referral rewards available
+     * @return status Current round status
+     */
+    function getCurrentRoundRewards()
+        external
+        view
+        override
+        returns (
+            uint256 roundId,
+            uint256 totalPool,
+            uint256 winnerRewardTotal,
+            uint256 winnerRewardPerBet,
+            uint256 referralRewardTotal,
+            RoundStatus status
+        )
+    {
+        Round storage round = rounds[currentRoundId];
+
+        // Calculate total pool (initial pool + current round bets)
+        totalPool = initialPoolAmount + round.totalBets;
+
+        // Calculate total winner reward (WINNER_PERCENTAGE% of the pool)
+        winnerRewardTotal = (totalPool * WINNER_PERCENTAGE) / 100;
+
+        // Calculate total referral reward
+        referralRewardTotal = (totalPool * REFERRAL_PERCENTAGE) / 100;
+
+        // Calculate winner reward per bet (if winners exist)
+        winnerRewardPerBet = 0; // Default to 0
+        if (round.status == RoundStatus.RESULTED && round.winnerCount > 0) {
+            winnerRewardPerBet = winnerRewardTotal / round.winnerCount;
+        }
+
+        return (currentRoundId, totalPool, winnerRewardTotal, winnerRewardPerBet, referralRewardTotal, round.status);
+    }
+
+    /**
      * @notice Get user's win rate (wins / total bets * 10000)
      * @param user Address of the user
      * @return winRate User's win rate, multiplied by 10000 (e.g. 5000 = 50%)
      */
     function getUserWinRate(address user) external view returns (uint256 winRate) {
-        // TODO
+        UserStats storage stats = userStats[user];
+        uint256 totalGames = stats.totalWins + stats.totalLosses;
+        if (totalGames == 0) {
+            return 0;
+        }
+        return (stats.totalWins * 10000) / totalGames;
     }
 
     /**
@@ -567,12 +663,12 @@ contract BitcoinPricePredictionPool is
         override
         returns (int256 netProfit, int256 profitPercentage)
     {
-        // UserStats storage stats = userStats[user];
-        // if (stats.totalBetAmount == 0) {
-        //     return (0, 0);
-        // }
-        // netProfit = int256(stats.totalWinAmount) - int256(stats.totalBetAmount);
-        // profitPercentage = (netProfit * 10000) / int256(stats.totalBetAmount);
+        UserStats storage stats = userStats[user];
+        if (stats.totalBetAmount == 0) {
+            return (0, 0);
+        }
+        netProfit = int256(stats.totalWinAmount) - int256(stats.totalBetAmount);
+        profitPercentage = (netProfit * 10000) / int256(stats.totalBetAmount);
         return (netProfit, profitPercentage);
     }
 
