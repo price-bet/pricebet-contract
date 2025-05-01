@@ -2,10 +2,11 @@
 pragma solidity ^0.8.19;
 
 import "../storage/BitcoinPricePredictionPoolStorage.sol";
+import "./IUserStats.sol";
 
 /// @title Interface for Bitcoin Price Prediction Pool
 /// @notice Declares all external user/admin functions for the prediction pool.
-interface IBitcoinPricePredictionPool {
+interface IBitcoinPricePredictionPool is IUserStats {
     /// @notice Place multiple bets for the current round.
     /// @param predictedPrices Array of predicted prices (one per bet).
     /// @param referrer Referrer address (zero address if none).
