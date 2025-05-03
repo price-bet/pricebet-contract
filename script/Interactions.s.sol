@@ -39,7 +39,6 @@ contract ReplenishPoolScript is Script {
         vm.stopBroadcast();
 
         console.log("Pool replenished with amount:", amount);
-        console.log("New pool balance:", pool.poolBalance());
     }
 }
 

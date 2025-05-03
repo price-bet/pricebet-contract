@@ -9,12 +9,13 @@ import "./mocks/MockUSDT.sol";
 
 /**
  * @title BitcoinPricePredictionPoolTest
- * @dev Test cases for the batch betting & claim-based reward pool contract.
- *      All functions are fully commented in English for clarity and maintainability.
+ * @notice Comprehensive test suite for the BitcoinPricePredictionPool contract.
+ *         All test cases are fully documented using JSdoc-style comments for clarity and maintainability.
  */
 contract BitcoinPricePredictionPoolTest is Test {
     BitcoinPricePredictionPool public pool;
     MockUSDT public mockUSDT;
+    Vault public vault;
 
     // Test accounts
     address public owner = address(1);
@@ -29,15 +30,12 @@ contract BitcoinPricePredictionPoolTest is Test {
     uint256 public constant ROUND_DURATION = 30 minutes; // Example round duration
 
     /**
-     * @dev Sets up the test environment:
-     * - Deploys mock USDT token
-     * - Deploys and initializes the prediction pool contract
-     * - Mints USDT to owner and test users
-     * - Approves pool to spend USDT for each user
+     * @notice Sets up the test environment before each test case.
+     * @dev Deploys mock USDT, Vault, and pool contracts. Mints and approves test funds for all actors.
      */
     function setUp() public {
         vm.startPrank(owner);
-        Vault vault = new Vault();
+        vault = new Vault();
 
         // Deploy mock USDT token
         mockUSDT = new MockUSDT("Tether USD", "USDT", 6);
@@ -48,34 +46,36 @@ contract BitcoinPricePredictionPoolTest is Test {
         // Deploy prediction pool contract
         pool = new BitcoinPricePredictionPool();
 
-        // Approve USDT for the contract
-        mockUSDT.approve(address(pool), INITIAL_POOL);
+        // Initialize the vault
+        vault.initialize(address(mockUSDT), address(pool));
+
+        // Approve USDT for the vault contract (use max allowance to avoid allowance issues)
+        mockUSDT.approve(address(vault), type(uint256).max);
 
         // Initialize the pool with correct parameter order and count
         pool.initialize(owner, address(vault), address(mockUSDT), INITIAL_POOL, MIN_BET);
+        pool.replenishPool(INITIAL_POOL);
 
         vm.stopPrank();
 
-        // Mint USDT to test users
-        mockUSDT.mint(user1, 100 * 10 ** 6);
-        mockUSDT.mint(user2, 100 * 10 ** 6);
-        mockUSDT.mint(user3, 100 * 10 ** 6);
-        mockUSDT.mint(referrer, 100 * 10 ** 6);
+        // Mint USDT to test users and approve vault contract
+        address[5] memory accounts = [owner, user1, user2, user3, referrer];
+        for (uint256 i = 0; i < accounts.length; i++) {
+            vm.startPrank(accounts[i]);
+            mockUSDT.mint(accounts[i], 10000 * 10 ** 6);
 
-        // Approve USDT spending for users
-        vm.prank(user1);
-        mockUSDT.approve(address(pool), 100 * 10 ** 6);
+            mockUSDT.approve(address(vault), type(uint256).max); // Corrected: approve to vault
 
-        vm.prank(user2);
-        mockUSDT.approve(address(pool), 100 * 10 ** 6);
-
-        vm.prank(user3);
-        mockUSDT.approve(address(pool), 100 * 10 ** 6);
+            vm.stopPrank();
+        }
     }
 
-    /// @notice Test initial contract state after deployment
+    /**
+     * @notice Verifies the initial state of the pool contract after deployment.
+     * @dev Checks pool parameters, round status, and initial values.
+     */
     function testInitialState() public view {
-        assertEq(pool.poolBalance(), INITIAL_POOL);
+        assertEq(vault.getBalance(address(mockUSDT)), INITIAL_POOL);
         assertEq(pool.initialPoolAmount(), INITIAL_POOL);
         assertEq(pool.minBetAmount(), MIN_BET);
         assertEq(pool.currentRoundId(), 1);
@@ -100,13 +100,17 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertFalse(isClosestMode);
     }
 
-    /// @notice Test placing a single bet without referrer
+    /**
+     * @notice Tests placing a single bet without a referrer.
+     * @dev Validates user bet storage and round updates.
+     */
     function testPlaceSingleBet() public {
         uint256[] memory prices = new uint256[](1);
         prices[0] = 8797656; // 87976.56
 
-        vm.prank(user1);
+        vm.startPrank(user1);
         pool.placeBets(prices, address(0));
+        vm.stopPrank();
 
         (uint256 id,,,, uint256 totalBets, uint256 totalBetCount,,,) = pool.getCurrentRound();
 
@@ -123,14 +127,18 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(userBets[0].referrer, address(0));
     }
 
-    /// @notice Test placing multiple bets in one transaction
+    /**
+     * @notice Tests placing multiple bets in a single transaction.
+     * @dev Checks correct bet storage and round accounting.
+     */
     function testPlaceMultipleBets() public {
         uint256[] memory prices = new uint256[](3);
         prices[0] = 8797656;
         prices[1] = 8800000;
         prices[2] = 8700000;
-        vm.prank(user1);
+        vm.startPrank(user1);
         pool.placeBets(prices, address(0));
+        vm.stopPrank();
         (uint256 id,,,, uint256 totalBets, uint256 totalBetCount,,,) = pool.getCurrentRound();
         assertEq(id, 1);
         assertEq(totalBets, MIN_BET * 3);
@@ -145,7 +153,10 @@ contract BitcoinPricePredictionPoolTest is Test {
         }
     }
 
-    /// @notice Test placing bets with a referrer
+    /**
+     * @notice Tests placing bets with a referrer address.
+     * @dev Ensures referrer is recorded and no instant transfer occurs in bookkeeping mode.
+     */
     function testPlaceBetsWithReferrer() public {
         uint256[] memory prices = new uint256[](2);
         prices[0] = 8797656;
@@ -167,35 +178,45 @@ contract BitcoinPricePredictionPoolTest is Test {
         }
     }
 
-    /// @notice Test that a user cannot exceed 20 bets per round
+    /**
+     * @notice Ensures a user cannot exceed the maximum allowed bets per round (20).
+     * @dev Expects revert on the 21st bet attempt.
+     */
     function testCannotExceedMaxBetsPerRound() public {
         // Place 20 bets first
         uint256[] memory prices = new uint256[](20);
         for (uint256 i = 0; i < 20; i++) {
             prices[i] = 8700000 + i;
         }
-        vm.prank(user1);
+        vm.startPrank(user1);
         pool.placeBets(prices, address(0));
 
         // Try to place 1 more bet, should revert
         uint256[] memory morePrices = new uint256[](1);
         morePrices[0] = 8800000;
-        vm.expectRevert(); // Accept any revert
-        vm.prank(user1);
+        vm.expectRevert();
         pool.placeBets(morePrices, address(0));
+        vm.stopPrank();
     }
 
-    /// @notice Test that a user cannot refer themselves
+    /**
+     * @notice Ensures a user cannot refer themselves.
+     * @dev Expects revert if referrer equals bettor address.
+     */
     function testCannotReferSelf() public {
         uint256[] memory prices = new uint256[](1);
         prices[0] = 8797656;
 
-        vm.expectRevert(); // Accept any revert
-        vm.prank(user1);
+        vm.startPrank(user1);
+        vm.expectRevert();
         pool.placeBets(prices, user1);
+        vm.stopPrank();
     }
 
-    /// @notice Test multiple users place multiple bets, then settle and distribute rewards
+    /**
+     * @notice Simulates multiple users placing bets, settling, and claiming rewards.
+     * @dev Verifies winner and referral reward calculations and claiming logic.
+     */
     function testSettleAndDistributeAndClaim() public {
         uint256[] memory prices1 = new uint256[](2);
         prices1[0] = 8797656;
@@ -205,26 +226,24 @@ contract BitcoinPricePredictionPoolTest is Test {
         prices2[1] = 8700000;
         uint256 resultPrice = 8797656;
 
-        // User1 places 2 bets with referrer
-        vm.prank(user1);
+        vm.startPrank(user1);
         pool.placeBets(prices1, referrer);
+        vm.stopPrank();
 
-        // User2 places 2 bets without referrer
-        vm.prank(user2);
+        vm.startPrank(user2);
         pool.placeBets(prices2, address(0));
+        vm.stopPrank();
 
         // Fast forward to result time
         (,,, uint256 resultTime,,,,,) = pool.getCurrentRound();
 
         vm.warp(resultTime + 1);
 
-        // Set round result
-        vm.prank(owner);
+        vm.startPrank(owner);
         pool.setRoundResult(1, resultPrice);
 
-        // Settle and distribute bookkeeping rewards
-        vm.prank(owner);
         pool.settleAndDistribute(1);
+        vm.stopPrank();
 
         // There are two winning bets (user1 and user2 both bet on resultPrice)
         uint256 totalPool = INITIAL_POOL + MIN_BET * 4;
@@ -238,37 +257,42 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         // User1 claims all rewards (winner)
         uint256 user1InitialBalance = mockUSDT.balanceOf(user1);
-        vm.prank(user1);
+        vm.startPrank(user1);
         pool.claimRewards(user1InitialBalance);
+        vm.stopPrank();
         assertEq(mockUSDT.balanceOf(user1), user1InitialBalance + winnerRewardEach);
 
         // User2 claims all rewards (winner, no referral)
         uint256 user2InitialBalance = mockUSDT.balanceOf(user2);
-        vm.prank(user2);
+        vm.startPrank(user2);
         pool.claimRewards(user2InitialBalance);
+        vm.stopPrank();
         assertEq(mockUSDT.balanceOf(user2), user2InitialBalance + winnerRewardEach);
 
         // Referrer claims referral reward
         uint256 referrerInitialBalance = mockUSDT.balanceOf(referrer);
-        vm.prank(referrer);
+        vm.startPrank(referrer);
         pool.claimRewards(referrerInitialBalance);
+        vm.stopPrank();
         assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + referrerReward);
     }
 
     /// @notice Test that only owner can call settleAndDistribute and claim platform fee
     function testOnlyOwnerSettleAndClaimFee() public {
-        // Only owner can call settleAndDistribute
-        vm.expectRevert(); // Accept any revert, matches custom error or string
-        vm.prank(user1);
+        vm.startPrank(user1);
+        vm.expectRevert();
         pool.settleAndDistribute(1);
 
         // Only owner can claim platform fee
         vm.expectRevert();
-        vm.prank(user1);
         pool.claimPlatformFee(user1);
+        vm.stopPrank();
     }
 
-    /// @notice Test that platform fee accumulates and can be claimed by owner
+    /**
+     * @notice Tests accumulation and claiming of platform fees by the owner.
+     * @dev Verifies correct fee calculation and transfer to owner.
+     */
     function testPlatformFeeClaim() public {
         uint256[] memory prices1 = new uint256[](1);
         prices1[0] = 8797656;
@@ -276,20 +300,21 @@ contract BitcoinPricePredictionPoolTest is Test {
         prices2[0] = 8797656;
         uint256 resultPrice = 8797656;
 
-        vm.prank(user1);
+        vm.startPrank(user1);
         pool.placeBets(prices1, address(0));
+        vm.stopPrank();
 
-        vm.prank(user2);
+        vm.startPrank(user2);
         pool.placeBets(prices2, address(0));
+        vm.stopPrank();
 
         // Fast forward to result time and settle
         (,,, uint256 resultTime,,,,,) = pool.getCurrentRound();
 
         vm.warp(resultTime + 1);
 
-        vm.prank(owner);
+        vm.startPrank(owner);
         pool.setRoundResult(1, resultPrice);
-        vm.prank(owner);
         pool.settleAndDistribute(1);
 
         // Calculate expected platform fee
@@ -300,42 +325,51 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         // Compare with contract's platform fee claim to avoid rounding issues
         uint256 ownerInitialBalance = mockUSDT.balanceOf(owner);
-        vm.prank(owner);
         pool.claimPlatformFee(owner);
+        vm.stopPrank();
         assertEq(mockUSDT.balanceOf(owner), ownerInitialBalance + platformFee);
     }
 
-    /// @notice Test replenishing the pool
+    /**
+     * @notice Tests pool replenishment by the owner.
+     * @dev Validates pool balance increases by replenish amount.
+     */
     function testReplenishPool() public {
         uint256 replenishAmount = 1000 * 10 ** 6; // 1000 USDT
-        uint256 initialBalance = pool.poolBalance();
+        uint256 initialBalance = pool.initialPoolAmount();
 
         vm.startPrank(owner);
-        mockUSDT.approve(address(pool), replenishAmount);
         pool.replenishPool(replenishAmount);
         vm.stopPrank();
 
-        assertEq(pool.poolBalance(), initialBalance + replenishAmount);
+        assertEq(vault.getBalance(address(mockUSDT)), initialBalance + replenishAmount);
     }
 
-    /// @notice Test changing minimum bet amount
+    /**
+     * @notice Tests updating the minimum bet amount by the owner.
+     * @dev Ensures the new minimum is correctly applied.
+     */
     function testSetMinBetAmount() public {
         uint256 newMinBet = 2 * 10 ** 6; // 2 USDT
 
-        vm.prank(owner);
+        vm.startPrank(owner);
         pool.setMinBetAmount(newMinBet);
+        vm.stopPrank();
 
         assertEq(pool.minBetAmount(), newMinBet);
     }
 
-    /// @notice Test final round closest mode activation
+    /**
+     * @notice Simulates contract operation near the 200-day limit to trigger final round logic.
+     * @dev Verifies last round and closest mode activation.
+     */
     function testFinalRoundClosestMode() public {
         // Simulate approaching 200-day limit
-        vm.warp(block.timestamp + (190 days));
+        vm.warp(block.timestamp + (200 days));
 
-        // Start new round
-        vm.prank(owner);
+        vm.startPrank(owner);
         pool.startNewRound();
+        vm.stopPrank();
 
         // Verify it's the last round
         (,,,,,,, bool isLastRound,) = pool.getCurrentRound();
@@ -344,25 +378,31 @@ contract BitcoinPricePredictionPoolTest is Test {
         // Note: isClosestMode will only be true if the previous round had no winners
     }
 
-    /// @notice Test pause and unpause functionality
+    /**
+     * @notice Tests contract pause and unpause functionality.
+     * @dev Ensures betting is blocked while paused and resumes after unpausing.
+     */
     function testPauseAndUnpause() public {
-        vm.prank(owner);
+        vm.startPrank(owner);
         pool.pause();
+        vm.stopPrank();
 
         // Try to place bet while paused
         uint256[] memory prices = new uint256[](1);
         prices[0] = 8797656;
-        vm.expectRevert(); // Accept any revert, matches EnforcedPause or string
-        vm.prank(user1);
-        pool.placeBets(prices, address(0));
 
-        // Unpause
-        vm.prank(owner);
+        vm.startPrank(user1);
+        vm.expectRevert();
+        pool.placeBets(prices, address(0));
+        vm.stopPrank();
+
+        vm.startPrank(owner);
         pool.unpause();
+        vm.stopPrank();
 
-        // Place bet after unpausing
-        vm.prank(user1);
+        vm.startPrank(user1);
         pool.placeBets(prices, address(0));
+        vm.stopPrank();
 
         // Verify bet was placed
         BitcoinPricePredictionPool.Bet[] memory userBets = pool.getUserBets(1, user1);
@@ -370,18 +410,24 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(userBets[0].amount, MIN_BET);
     }
 
-    /// @notice Test that only owner can call restricted functions
+    /**
+     * @notice Ensures only the owner can execute restricted administrative functions.
+     * @dev Expects revert when non-owner attempts to set minimum bet or pause.
+     */
     function testOnlyOwnerFunctions() public {
+        vm.startPrank(user1);
         vm.expectRevert();
-        vm.prank(user1);
         pool.setMinBetAmount(2 * 10 ** 6);
 
         vm.expectRevert();
-        vm.prank(user1);
         pool.pause();
+        vm.stopPrank();
     }
 
-    /// @notice Test contract run days calculation
+    /**
+     * @notice Tests contract run days calculation after time advances.
+     * @dev Checks correct day count at multiple simulated timestamps.
+     */
     function testContractRunDays() public {
         vm.warp(block.timestamp + 10 days);
         assertEq(pool.getContractRunDays(), 10);

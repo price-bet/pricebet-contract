@@ -394,6 +394,7 @@ contract BitcoinPricePredictionPool is
      * @param amount The specific amount of rewards to claim
      */
     function claimRewards(uint256 amount) external override nonReentrant whenNotPaused {
+        require(amount > 0, "Amount must be greater than 0");
         // Calculate total rewards from all sources
         uint256 total = claimableWinnerReward[msg.sender] + claimableWinnerReferralReward[msg.sender]
             + claimableReferralBetReward[msg.sender];
