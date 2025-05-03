@@ -18,6 +18,7 @@ import {CommonStorage} from "../src/storage/CommonStorage.sol";
 contract OddEvenBettingPoolTest is Test {
     BitcoinOddEvenBettingPool public pool;
     MockUSDT public mockUSDT;
+    Vault public vault;
 
     // Test accounts
 
@@ -37,33 +38,37 @@ contract OddEvenBettingPoolTest is Test {
     uint256 public constant WINNER_PERCENTAGE = 9000; // 90%
 
     /**
-     * @dev Sets up the test environment before each test:
-     * - Deploys mock USDT token
-     * - Deploys and initializes the betting pool contract
-     * - Adds admin account
-     * - Mints USDT to test users
-     * - Approves pool to spend USDT for each user
+     * @notice Sets up the test environment before each test.
+     * @dev
+     * - Deploys mock USDT and Vault contracts.
+     * - Deploys and initializes the betting pool contract.
+     * - Funds and approves the Vault via the pool contract as poolManager.
+     * - Adds admin account.
+     * - Mints USDT to test users and approves the Vault for each user.
      */
     function setUp() public {
         vm.startPrank(owner);
-        Vault vault = new Vault();
+        // Deploy contracts
+        vault = new Vault();
         mockUSDT = new MockUSDT("Tether USD", "USDT", 6);
         pool = new BitcoinOddEvenBettingPool();
+        // Mint USDT to owner for pool initialization
+        mockUSDT.mint(owner, 10000 * 10 ** 6);
+        // Initialize Vault with mockUSDT and pool as poolManager
+        vault.initialize(address(mockUSDT), address(pool));
         pool.initialize(owner, address(mockUSDT), address(vault), PLATFORM_FEE_PERCENTAGE, REFERRAL_PERCENTAGE);
+        // Add admin
         pool.addAdmin(admin);
         vm.stopPrank();
 
-        mockUSDT.mint(user1, 10000 * 10 ** 6);
-        mockUSDT.mint(user2, 10000 * 10 ** 6);
-        mockUSDT.mint(user3, 10000 * 10 ** 6);
-        mockUSDT.mint(referrer, 10000 * 10 ** 6);
+        // Mint USDT to test users and approve Vault for betting
+        address[4] memory accounts = [user1, user2, user3, referrer];
+        for (uint256 i = 0; i < accounts.length; i++) {
+            mockUSDT.mint(accounts[i], 10000 * 10 ** 6);
 
-        vm.prank(user1);
-        mockUSDT.approve(address(pool), type(uint256).max);
-        vm.prank(user2);
-        mockUSDT.approve(address(pool), type(uint256).max);
-        vm.prank(user3);
-        mockUSDT.approve(address(pool), type(uint256).max);
+            vm.prank(accounts[i]);
+            mockUSDT.approve(address(vault), type(uint256).max);
+        }
     }
 
     /**
