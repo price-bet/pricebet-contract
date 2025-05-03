@@ -6,6 +6,7 @@ import "../src/core/Vault.sol";
 import "../src/core/BitcoinOddEvenBettingPool.sol";
 import "./mocks/MockUSDT.sol";
 import {BitcoinOddEvenBettingPoolStorage} from "../src/storage/BitcoinOddEvenBettingPoolStorage.sol";
+import {CommonStorage} from "../src/storage/CommonStorage.sol";
 
 /**
  * @title OddEvenBettingPoolTest
@@ -19,6 +20,7 @@ contract OddEvenBettingPoolTest is Test {
     MockUSDT public mockUSDT;
 
     // Test accounts
+
     address public owner = address(1);
     address public admin = address(100);
     address public user1 = address(2);
@@ -81,14 +83,14 @@ contract OddEvenBettingPoolTest is Test {
             uint256 startTime,
             uint256 lockTime,
             uint256 resultTime,
-            BitcoinOddEvenBettingPoolStorage.RoundState state,
+            CommonStorage.RoundStatus state,
             uint256 oddTotal,
             uint256 evenTotal,
             uint256 timeRemaining
         ) = pool.getCurrentRound();
 
         assertEq(id, 1);
-        assertEq(uint256(state), uint256(BitcoinOddEvenBettingPoolStorage.RoundState.BETTING));
+        assertEq(uint8(state), 0); // BETTING = 0
         assertEq(lockTime - startTime, 15 minutes);
         assertEq(resultTime - startTime, 30 minutes);
         assertEq(oddTotal, 0);
@@ -246,8 +248,8 @@ contract OddEvenBettingPoolTest is Test {
     function testLockRound() public {
         vm.prank(owner);
         pool.lockRound();
-        (,,,, BitcoinOddEvenBettingPoolStorage.RoundState state,,,) = pool.getCurrentRound();
-        assertEq(uint256(state), uint256(BitcoinOddEvenBettingPoolStorage.RoundState.LOCKED));
+        (,,,, CommonStorage.RoundStatus state,,,) = pool.getCurrentRound();
+        assertEq(uint8(state), 1); // LOCKED = 1
     }
 
     /**
@@ -256,8 +258,8 @@ contract OddEvenBettingPoolTest is Test {
     function testAdminCanLockRound() public {
         vm.prank(admin);
         pool.lockRound();
-        (,,,, BitcoinOddEvenBettingPoolStorage.RoundState state,,,) = pool.getCurrentRound();
-        assertEq(uint256(state), uint256(BitcoinOddEvenBettingPoolStorage.RoundState.LOCKED));
+        (,,,, CommonStorage.RoundStatus state,,,) = pool.getCurrentRound();
+        assertEq(uint8(state), 1); // LOCKED = 1
     }
 
     /**
@@ -295,7 +297,7 @@ contract OddEvenBettingPoolTest is Test {
             uint256 lockTime,
             uint256 resultTime2,
             uint256 settleTime,
-            BitcoinOddEvenBettingPoolStorage.RoundState state,
+            CommonStorage.RoundStatus state,
             uint256 oddTotal,
             uint256 evenTotal,
             BitcoinOddEvenBettingPoolStorage.BetType result,
@@ -304,8 +306,8 @@ contract OddEvenBettingPoolTest is Test {
             bool isSettled
         ) = pool.getRoundInfo(1);
 
-        assertEq(uint256(state), uint256(BitcoinOddEvenBettingPoolStorage.RoundState.RESULTED));
-        assertEq(uint256(result), uint256(BitcoinOddEvenBettingPoolStorage.BetType.EVEN));
+        assertEq(uint8(state), 2); // RESULTED = 2
+        assertEq(uint8(result), uint8(BitcoinOddEvenBettingPoolStorage.BetType.EVEN));
         assertEq(bitcoinPriceResult, bitcoinPrice);
         assertEq(digitSum, 20);
         assertEq(isSettled, false);
@@ -332,8 +334,8 @@ contract OddEvenBettingPoolTest is Test {
         vm.prank(owner);
         pool.settleRound();
 
-        (,,,,, BitcoinOddEvenBettingPoolStorage.RoundState state,,,,,, bool isSettled) = pool.getRoundInfo(1);
-        assertEq(uint256(state), uint256(BitcoinOddEvenBettingPoolStorage.RoundState.SETTLED));
+        (,,,,, CommonStorage.RoundStatus state,,,,,, bool isSettled) = pool.getRoundInfo(1);
+        assertEq(uint8(state), 3); // SETTLED = 3
         assertEq(isSettled, true);
         assertEq(pool.currentRoundId(), 2);
     }
@@ -371,7 +373,7 @@ contract OddEvenBettingPoolTest is Test {
         uint256 user1BalanceBefore = mockUSDT.balanceOf(user1);
 
         vm.prank(user1);
-        pool.claimRewards();
+        pool.claimRewards(pendingRewards);
 
         uint256 user1BalanceAfter = mockUSDT.balanceOf(user1);
         assertEq(user1BalanceAfter - user1BalanceBefore, winnerReward);
@@ -410,7 +412,7 @@ contract OddEvenBettingPoolTest is Test {
         assertEq(pendingRewards, 0);
         vm.prank(user2);
         vm.expectRevert("No rewards to claim");
-        pool.claimRewards();
+        pool.claimRewards(pendingRewards);
     }
 
     /**
@@ -430,7 +432,7 @@ contract OddEvenBettingPoolTest is Test {
 
         uint256 referrerBalanceBefore = mockUSDT.balanceOf(referrer);
         vm.prank(referrer);
-        pool.claimRewards();
+        pool.claimRewards(pendingRewards);
 
         uint256 referrerBalanceAfter = mockUSDT.balanceOf(referrer);
         assertEq(referrerBalanceAfter - referrerBalanceBefore, expectedReferralReward);

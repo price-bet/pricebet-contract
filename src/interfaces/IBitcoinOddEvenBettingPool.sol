@@ -2,6 +2,7 @@
 pragma solidity ^0.8.19;
 
 import "../storage/BitcoinOddEvenBettingPoolStorage.sol";
+import "./IUserStats.sol";
 
 /**
  * @title IBitcoinOddEvenBettingPool
@@ -9,7 +10,7 @@ import "../storage/BitcoinOddEvenBettingPoolStorage.sol";
  *      Only function declarations, no struct/enum definitions.
  *      This version is optimized for the simplified betting model (no poolType, only odd/even).
  */
-interface IBitcoinOddEvenBettingPool {
+interface IBitcoinOddEvenBettingPool is IUserStats {
     /**
      * @dev Get all bets placed by a user in a specific round.
      * @param roundId The round identifier.
@@ -46,7 +47,7 @@ interface IBitcoinOddEvenBettingPool {
             uint256 lockTime,
             uint256 resultTime,
             uint256 settleTime,
-            BitcoinOddEvenBettingPoolStorage.RoundState state,
+            BitcoinOddEvenBettingPoolStorage.RoundStatus state,
             uint256 oddTotal,
             uint256 evenTotal,
             BitcoinOddEvenBettingPoolStorage.BetType result,
@@ -74,46 +75,10 @@ interface IBitcoinOddEvenBettingPool {
             uint256 startTime,
             uint256 lockTime,
             uint256 resultTime,
-            BitcoinOddEvenBettingPoolStorage.RoundState state,
+            BitcoinOddEvenBettingPoolStorage.RoundStatus state,
             uint256 oddTotal,
             uint256 evenTotal,
             uint256 timeRemaining
-        );
-
-    /**
-     * @dev Get pending, claimed, and referral rewards for a user.
-     * @param user The address of the user.
-     * @return pendingRewards Unclaimed rewards.
-     * @return claimedRewards Already claimed rewards.
-     * @return referralRewards Total referral rewards earned.
-     */
-    function getUserRewards(address user)
-        external
-        view
-        returns (uint256 pendingRewards, uint256 claimedRewards, uint256 referralRewards);
-
-    /**
-     * @dev Get betting and reward statistics for a user.
-     * @param user The address of the user.
-     * @return totalBets Total number of bets.
-     * @return totalBetAmount Total amount bet.
-     * @return totalWins Total number of winning bets.
-     * @return totalWinAmount Total amount won.
-     * @return totalLosses Total number of losing bets.
-     * @return totalReferrals Total number of referral bets.
-     * @return totalReferralRewards Total referral rewards earned.
-     */
-    function getUserStats(address user)
-        external
-        view
-        returns (
-            uint256 totalBets,
-            uint256 totalBetAmount,
-            uint256 totalWins,
-            uint256 totalWinAmount,
-            uint256 totalLosses,
-            uint256 totalReferrals,
-            uint256 totalReferralRewards
         );
 
     /**
@@ -131,17 +96,25 @@ interface IBitcoinOddEvenBettingPool {
     function getRoundTotalBets(uint256 roundId) external view returns (uint256);
 
     /**
-     * @dev Get the user's win rate (×10000, e.g., 5000 = 50%).
-     * @param user The address of the user.
-     * @return winRate Win rate in basis points.
+     * @notice Get the current round's reward information
+     * @return roundId Current round ID
+     * @return totalPool Total pool amount (odd + even bets)
+     * @return winnerRewardTotal Total reward allocated for winners (if any)
+     * @return oddPotentialReward Potential reward if ODD wins (per MIN_BET_AMOUNT)
+     * @return evenPotentialReward Potential reward if EVEN wins (per MIN_BET_AMOUNT)
+     * @return referralRewardTotal Total referral rewards available
+     * @return status Current round status
      */
-    function getUserWinRate(address user) external view returns (uint256 winRate);
-
-    /**
-     * @dev Get user's net profit and profit percentage (×10000, e.g., 5000 = 50%).
-     * @param user The address of the user.
-     * @return netProfit Net profit (win - bet).
-     * @return profitPercentage Profit percentage in basis points.
-     */
-    function getUserProfitLoss(address user) external view returns (int256 netProfit, int256 profitPercentage);
+    function getCurrentRoundRewards()
+        external
+        view
+        returns (
+            uint256 roundId,
+            uint256 totalPool,
+            uint256 winnerRewardTotal,
+            uint256 oddPotentialReward,
+            uint256 evenPotentialReward,
+            uint256 referralRewardTotal,
+            CommonStorage.RoundStatus status
+        );
 }

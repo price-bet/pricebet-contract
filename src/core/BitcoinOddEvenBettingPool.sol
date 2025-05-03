@@ -8,13 +8,14 @@ import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/Own
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
-
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 /**
  * @title BitcoinOddEvenBettingPool
  * @notice Implements the logic for betting on the odd/even outcome of Bitcoin price digits sum.
  *      Funds are managed via an external Vault contract.
  *      Each bet must be a multiple of the minimum bet amount, and each unit is treated as an independent bet.
  */
+
 contract BitcoinOddEvenBettingPool is
     Initializable,
     PausableUpgradeable,
@@ -90,7 +91,7 @@ contract BitcoinOddEvenBettingPool is
         round.lockTime = lockTime;
         round.resultTime = resultTime;
         round.settleTime = settleTime;
-        round.state = RoundState.BETTING;
+        round.state = RoundStatus.BETTING;
 
         emit RoundCreated(currentRoundId, startTime, lockTime, resultTime);
     }
@@ -122,7 +123,7 @@ contract BitcoinOddEvenBettingPool is
         }
         address fixedReferrer = userReferrers[msg.sender];
         Round storage round = rounds[currentRoundId];
-        require(round.state == RoundState.BETTING, "Round is not in betting state");
+        require(round.state == RoundStatus.BETTING, "Round is not in betting state");
         require(block.timestamp < round.lockTime, "Betting period has ended");
 
         uint256 totalAmount = amount * MIN_BET_AMOUNT;
@@ -180,8 +181,8 @@ contract BitcoinOddEvenBettingPool is
         }
         emit BetPlaced(currentRoundId, msg.sender, BetType.ODD, oddTotal, fixedReferrer);
         emit BetPlaced(currentRoundId, msg.sender, BetType.EVEN, evenTotal, fixedReferrer);
+
         // Transfer total USDT from user to vault
-        IERC20(usdtToken).approve(address(oddEvenVault), totalAmount);
         oddEvenVault.deposit(msg.sender, totalAmount);
     }
 
@@ -191,9 +192,9 @@ contract BitcoinOddEvenBettingPool is
      */
     function lockRound() external onlyAdmin {
         Round storage round = rounds[currentRoundId];
-        require(round.state == RoundState.BETTING, "Round is not in betting state");
+        require(round.state == RoundStatus.BETTING, "Round is not in betting state");
 
-        round.state = RoundState.LOCKED;
+        round.state = RoundStatus.LOCKED;
         round.lockTime = block.timestamp;
 
         emit RoundLocked(currentRoundId, block.timestamp);
@@ -207,12 +208,13 @@ contract BitcoinOddEvenBettingPool is
     function submitResult(uint256 bitcoinPrice) external onlyAdmin {
         Round storage round = rounds[currentRoundId];
         require(
-            round.state == RoundState.LOCKED || (round.state == RoundState.BETTING && block.timestamp >= round.lockTime),
+            round.state == RoundStatus.LOCKED
+                || (round.state == RoundStatus.BETTING && block.timestamp >= round.lockTime),
             "Round not ready for result"
         );
         // If round wasn't explicitly locked but lockTime passed
-        if (round.state == RoundState.BETTING) {
-            round.state = RoundState.LOCKED;
+        if (round.state == RoundStatus.BETTING) {
+            round.state = RoundStatus.LOCKED;
             round.lockTime = block.timestamp;
             emit RoundLocked(currentRoundId, block.timestamp);
         }
@@ -221,7 +223,7 @@ contract BitcoinOddEvenBettingPool is
         uint256 digitSum = _calculateDigitSum(bitcoinPrice);
         // Determine if result is odd or even
         BetType result = digitSum % 2 == 0 ? BetType.EVEN : BetType.ODD;
-        round.state = RoundState.RESULTED;
+        round.state = RoundStatus.RESULTED;
         round.result = result;
         round.bitcoinPrice = bitcoinPrice;
         round.digitSum = digitSum;
@@ -256,11 +258,11 @@ contract BitcoinOddEvenBettingPool is
      */
     function settleRound() external onlyAdmin {
         Round storage round = rounds[currentRoundId];
-        require(round.state == RoundState.RESULTED, "Round result not submitted");
+        require(round.state == RoundStatus.RESULTED, "Round result not submitted");
         require(!round.isSettled, "Round already settled");
         require(block.timestamp >= round.settleTime, "Too early to settle round");
 
-        round.state = RoundState.SETTLED;
+        round.state = RoundStatus.SETTLED;
         round.isSettled = true;
         round.settleTime = block.timestamp;
 
@@ -308,18 +310,23 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @notice Claim all pending rewards for a user.
+     * @notice Claim a specific amount of pending rewards for a user.
      * @dev Users must call this to receive their winnings and referral rewards.
+     * @param amount The amount of rewards to claim (cannot exceed available pending rewards).
      */
-    function claimRewards() external nonReentrant whenNotPaused {
+    function claimRewards(uint256 amount) external override nonReentrant whenNotPaused {
         uint256 pendingAmount = userRewards[msg.sender].pendingRewards;
         require(pendingAmount > 0, "No rewards to claim");
-        userRewards[msg.sender].pendingRewards = 0;
-        userRewards[msg.sender].claimedRewards += pendingAmount;
-        // Withdraw from oddEvenVault to user
-        oddEvenVault.withdraw(address(usdtToken), msg.sender, pendingAmount);
+        require(amount > 0, "Amount must be greater than 0");
+        require(amount <= pendingAmount, "Amount exceeds available rewards");
 
-        emit RewardClaimed(currentRoundId, msg.sender, pendingAmount);
+        userRewards[msg.sender].pendingRewards -= amount;
+        userRewards[msg.sender].claimedRewards += amount;
+
+        // Withdraw from oddEvenVault to user
+        oddEvenVault.withdraw(address(usdtToken), msg.sender, amount);
+
+        emit RewardClaimed(msg.sender, amount);
     }
 
     /**
@@ -343,6 +350,68 @@ contract BitcoinOddEvenBettingPool is
      */
     function getUserBets(uint256 roundId, address user) external view override returns (Bet[] memory bets) {
         return userBets[roundId][user];
+    }
+
+    /**
+     * @notice Get the current round's reward information
+     * @return roundId Current round ID
+     * @return totalPool Total pool amount (odd + even bets)
+     * @return winnerRewardTotal Total reward allocated for winners (if any)
+     * @return oddPotentialReward Potential reward if ODD wins (per MIN_BET_AMOUNT)
+     * @return evenPotentialReward Potential reward if EVEN wins (per MIN_BET_AMOUNT)
+     * @return referralRewardTotal Total referral rewards available
+     * @return status Current round status
+     */
+    function getCurrentRoundRewards()
+        external
+        view
+        returns (
+            uint256 roundId,
+            uint256 totalPool,
+            uint256 winnerRewardTotal,
+            uint256 oddPotentialReward,
+            uint256 evenPotentialReward,
+            uint256 referralRewardTotal,
+            RoundStatus status
+        )
+    {
+        Round storage round = rounds[currentRoundId];
+
+        // Calculate total pool (odd + even bets)
+        totalPool = round.oddTotal + round.evenTotal;
+
+        // Calculate total winner reward (WINNER_PERCENTAGE% of the pool)
+        winnerRewardTotal = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+
+        // Calculate total referral reward
+        referralRewardTotal = (totalPool * referralPercentage) / PERCENTAGE_DENOMINATOR;
+
+        // Calculate potential reward per unit bet for each outcome
+        oddPotentialReward = 0;
+        evenPotentialReward = 0;
+
+        // Only calculate potential rewards if there are bets
+        if (totalPool > 0) {
+            // If ODD wins, calculate reward per MIN_BET_AMOUNT
+            if (round.oddTotal > 0) {
+                oddPotentialReward = (winnerRewardTotal * MIN_BET_AMOUNT) / round.oddTotal;
+            }
+
+            // If EVEN wins, calculate reward per MIN_BET_AMOUNT
+            if (round.evenTotal > 0) {
+                evenPotentialReward = (winnerRewardTotal * MIN_BET_AMOUNT) / round.evenTotal;
+            }
+        }
+
+        return (
+            currentRoundId,
+            totalPool,
+            winnerRewardTotal,
+            oddPotentialReward,
+            evenPotentialReward,
+            referralRewardTotal,
+            round.state
+        );
     }
 
     /**
@@ -371,7 +440,7 @@ contract BitcoinOddEvenBettingPool is
             uint256 lockTime,
             uint256 resultTime,
             uint256 settleTime,
-            RoundState state,
+            RoundStatus state,
             uint256 oddTotal,
             uint256 evenTotal,
             BetType result,
@@ -417,7 +486,7 @@ contract BitcoinOddEvenBettingPool is
             uint256 startTime,
             uint256 lockTime,
             uint256 resultTime,
-            RoundState state,
+            RoundStatus state,
             uint256 oddTotal,
             uint256 evenTotal,
             uint256 timeRemaining
@@ -425,14 +494,14 @@ contract BitcoinOddEvenBettingPool is
     {
         Round storage round = rounds[currentRoundId];
         uint256 remaining;
-        if (round.state == RoundState.BETTING && block.timestamp < round.lockTime) {
+        if (round.state == RoundStatus.BETTING && block.timestamp < round.lockTime) {
             remaining = round.lockTime - block.timestamp;
         } else if (
-            (round.state == RoundState.BETTING || round.state == RoundState.LOCKED)
+            (round.state == RoundStatus.BETTING || round.state == RoundStatus.LOCKED)
                 && block.timestamp < round.resultTime
         ) {
             remaining = round.resultTime - block.timestamp;
-        } else if (round.state == RoundState.RESULTED && block.timestamp < round.settleTime) {
+        } else if (round.state == RoundStatus.RESULTED && block.timestamp < round.settleTime) {
             remaining = round.settleTime - block.timestamp;
         } else {
             remaining = 0;

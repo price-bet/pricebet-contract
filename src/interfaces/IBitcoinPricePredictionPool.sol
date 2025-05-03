@@ -2,17 +2,15 @@
 pragma solidity ^0.8.19;
 
 import "../storage/BitcoinPricePredictionPoolStorage.sol";
+import "./IUserStats.sol";
 
 /// @title Interface for Bitcoin Price Prediction Pool
 /// @notice Declares all external user/admin functions for the prediction pool.
-interface IBitcoinPricePredictionPool {
+interface IBitcoinPricePredictionPool is IUserStats {
     /// @notice Place multiple bets for the current round.
     /// @param predictedPrices Array of predicted prices (one per bet).
     /// @param referrer Referrer address (zero address if none).
     function placeBets(uint256[] calldata predictedPrices, address referrer) external;
-
-    /// @notice Claim all accumulated rewards for the caller.
-    function claimAllRewards() external;
 
     /// @notice Claim the accumulated platform fee (owner only).
     /// @param to Address to receive the platform fee.
@@ -29,9 +27,6 @@ interface IBitcoinPricePredictionPool {
     /// @notice Set the maximum number of bets per user per round (owner only).
     /// @param maxBets New maximum bets per round.
     function setMaxBetsPerRound(uint256 maxBets) external;
-
-    /// @notice Cancel the current round and refund all bets (owner only).
-    function cancelCurrentRound() external;
 
     /// @notice Pause the contract (owner only).
     function pause() external;
@@ -107,5 +102,26 @@ interface IBitcoinPricePredictionPool {
             uint256 runningDays,
             uint256 minBetAmount_,
             uint256 maxBetsPerRound_
+        );
+
+    /**
+     * @notice Get the current round's reward information
+     * @return roundId Current round ID
+     * @return totalPool Total pool amount (initial pool + current round bets)
+     * @return winnerRewardTotal Total reward allocated for winners (if any)
+     * @return winnerRewardPerBet Estimated reward per winning bet (if winners exist)
+     * @return referralRewardTotal Total referral rewards available
+     * @return status Current round status
+     */
+    function getCurrentRoundRewards()
+        external
+        view
+        returns (
+            uint256 roundId,
+            uint256 totalPool,
+            uint256 winnerRewardTotal,
+            uint256 winnerRewardPerBet,
+            uint256 referralRewardTotal,
+            CommonStorage.RoundStatus status
         );
 }
