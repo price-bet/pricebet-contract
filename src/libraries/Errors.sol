@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.19;
+pragma solidity ^0.8.20;
 
 library Errors {
     /// @dev Thrown when the passed-in address is the zero address, i.e. address(0)

@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.19;
+pragma solidity ^0.8.20;
 
-import {CommonStorage} from "../storage/CommonStorage.sol";
 /**
  * @title IUserStats
  * @dev Common interface for user statistics across betting pools.
  *      Contains shared user-related state queries.
  */
-
 interface IUserStats {
     /**
      * @dev Get pending, claimed, and referral rewards for a user.
