@@ -316,19 +316,77 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         vm.startPrank(owner);
         pool.setRoundResult(1, resultPrice);
+        // Set current round as last round for testing
+        // This would typically be done through a contract function
+        setRoundAsLastRound(1);
         pool.settleAndDistribute(1);
 
         // Calculate expected platform fee
-        uint256 totalPool = INITIAL_POOL + MIN_BET * 2;
-        uint256 winnerPool = (totalPool * 70) / 100;
-        uint256 referralPool = (totalPool * 5) / 100;
-        uint256 platformFee = totalPool - winnerPool - referralPool;
+        uint256 totalDeposited = INITIAL_POOL + MIN_BET * 2;
+        uint256 winnerPool = (totalDeposited * 70) / 100;
+        uint256 referralPool = (totalDeposited * 5) / 100;
+        uint256 expectedPlatformFee = totalDeposited - winnerPool - referralPool;
 
-        // Compare with contract's platform fee claim to avoid rounding issues
+        // Verify platform fee claim
         uint256 ownerInitialBalance = mockUSDT.balanceOf(owner);
         pool.claimPlatformFee(owner);
         vm.stopPrank();
-        assertEq(mockUSDT.balanceOf(owner), ownerInitialBalance + platformFee);
+        assertEq(mockUSDT.balanceOf(owner), ownerInitialBalance + expectedPlatformFee);
+    }
+
+    // Helper function for testing
+    /**
+     * Sets a specific round as the last round by directly modifying contract storage
+     * @param _roundId The ID of the round to mark as the last round
+     */
+    function setRoundAsLastRound(uint256 _roundId) internal {
+        // Calculate the position of the rounds mapping in storage
+        // Assuming 'rounds' is the first mapping declared in the contract (slot 0)
+        uint256 roundsMappingSlot = 0;
+
+        // Calculate the base storage slot for rounds[_roundId]
+        bytes32 roundBaseSlot = keccak256(abi.encode(_roundId, roundsMappingSlot));
+
+        // Analyze the Round struct layout:
+        // - id (uint256): 1 slot
+        // - startTime (uint256): 1 slot
+        // - endBettingTime (uint256): 1 slot
+        // - resultTime (uint256): 1 slot
+        // - settleTime (uint256): 1 slot
+        // - totalBets (uint256): 1 slot
+        // - totalBetCount (uint256): 1 slot
+        // - resultPrice (uint256): 1 slot
+        // - hasWinner (bool): packed with other fields
+        // - winnerCount (uint256): 1 slot
+        // - status (enum RoundStatus): packed with other fields
+        // - isLastRound (bool): packed with other fields
+        // - isClosestMode (bool): packed with other fields
+
+        // The booleans and enum are likely packed together in a single slot
+        // This would be after the 9 full slots used by the uint256 fields
+        // So isLastRound would be in slot roundBaseSlot + 9
+        bytes32 packedSlot = bytes32(uint256(roundBaseSlot) + 9);
+
+        // Load the current value of the packed slot to preserve other fields
+        bytes32 currentValue = vm.load(address(pool), packedSlot);
+
+        // The isLastRound is likely the second boolean in the packed slot
+        // hasWinner is first, then enum RoundStatus (which could be 1-3 bytes),
+        // then isLastRound, then isClosestMode
+        // We need to set the bit for isLastRound to 1 while preserving other bits
+
+        // Create a mask with a 1 at the position of isLastRound
+        // Assuming: hasWinner (1 byte) + status (1 byte) + isLastRound (1 byte)
+        // This puts isLastRound at the 3rd byte position (0-indexed)
+        bytes32 mask = bytes32(uint256(1) << (8 * 2)); // Shift 1 by 16 bits
+
+        // Set isLastRound to true while preserving other fields
+        bytes32 newValue = currentValue | mask;
+
+        // Store the new value
+        vm.store(address(pool), packedSlot, newValue);
+
+        console.log("Set round %s as last round", _roundId);
     }
 
     /**

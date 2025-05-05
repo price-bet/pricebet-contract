@@ -54,11 +54,8 @@ abstract contract CommonStorage {
     /// @notice Percentage denominator (10000 = 100%)
     uint256 public constant PERCENTAGE_DENOMINATOR = 10000;
 
-    /// @notice Winner reward percentage
-    uint256 public constant WINNER_PERCENTAGE = 9000;
-
     /// @notice referral percentage
-    uint256 public constant REFERRAL_PERCENTAGE = 5; // 5% for  prediction
+    uint256 public constant REFERRAL_PERCENTAGE = 500; // 5% for  prediction
 
     /// @notice Mapping of user rewards (including pending and referral rewards)
     mapping(address => UserRewards) public userRewards;
@@ -94,4 +91,8 @@ abstract contract CommonStorage {
 
     /// @notice Emitted when a new vault is created
     event VaultCreated(address underlyingToken, address vault);
+
+    function getWinnerPercentage() public pure virtual returns (uint256) {
+        return 9000;
+    }
 }

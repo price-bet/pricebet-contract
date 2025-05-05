@@ -58,19 +58,6 @@
   },
   {
     "type": "function",
-    "name": "WINNER_PERCENTAGE",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "addAdmin",
     "inputs": [
       {
@@ -320,11 +307,6 @@
         "name": "digitSum",
         "type": "uint256",
         "internalType": "uint256"
-      },
-      {
-        "name": "isSettled",
-        "type": "bool",
-        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
@@ -519,6 +501,19 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getWinnerPercentage",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "pure"
   },
   {
     "type": "function",
@@ -749,7 +744,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "state",
+        "name": "status",
         "type": "uint8",
         "internalType": "enum CommonStorage.RoundStatus"
       },
@@ -782,11 +777,6 @@
         "name": "winnerTotal",
         "type": "uint256",
         "internalType": "uint256"
-      },
-      {
-        "name": "isSettled",
-        "type": "bool",
-        "internalType": "bool"
       }
     ],
     "stateMutability": "view"

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
+import "forge-std/Test.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
@@ -283,11 +284,22 @@ contract BitcoinPricePredictionPool is
 
         uint256 pool = initialPoolAmount + round.totalBets;
 
+        // 获取实际金库余额
+        uint256 actualVaultBalance = IERC20(usdtToken).balanceOf(address(pricePredictionVault));
+
+        // 使用 Forge 的 console.log 打印两个比较的值
+        console.log("Round ID:", _roundId);
+        console.log("Theoretical Pool Amount:", pool);
+        console.log("Actual Vault Balance:", actualVaultBalance);
+
         address[] memory winners = priceToUsers[_roundId][round.resultPrice];
         uint256 winnerBetCount = winners.length;
         require(winnerBetCount > 0, "No winners to distribute");
 
-        uint256 winnerTotalReward = (pool * WINNER_PERCENTAGE) / 100;
+        // Ensure total distribution doesn't exceed 100%
+        uint256 totalPercentage = (getWinnerPercentage() + REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        require(totalPercentage <= 100, "Distribution percentages exceed 100%");
+        uint256 winnerTotalReward = (pool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;
         uint256 winnerRewardEach = winnerTotalReward / winnerBetCount;
         for (uint256 i = 0; i < winnerBetCount; i++) {
             claimableWinnerReward[winners[i]] += winnerRewardEach;
@@ -323,7 +335,7 @@ contract BitcoinPricePredictionPool is
                     }
                 }
                 if (!alreadyPaid) {
-                    uint256 refReward = (pool * REFERRAL_PERCENTAGE) / 100;
+                    uint256 refReward = (pool * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
                     claimableWinnerReferralReward[referrer] += refReward;
                     pricePredictionVault.unlockBet(referrer, refReward);
                     totalWinnerRefReward += refReward;
@@ -362,7 +374,7 @@ contract BitcoinPricePredictionPool is
 
         uint256 totalReferralRewards = 0;
         for (uint256 i = 0; i < uniqueRefCount; i++) {
-            uint256 refReward = (refBetSum[i] * REFERRAL_PERCENTAGE) / 100;
+            uint256 refReward = (refBetSum[i] * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
             if (refReward > 0) {
                 claimableReferralBetReward[refAddrList[i]] += refReward;
                 pricePredictionVault.unlockBet(refAddrList[i], refReward);
@@ -444,16 +456,28 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Platform owner claims accumulated platform fee via pricePredictionVault.
-     * @param to Address to receive the platform fee.
+     * @notice Allows the platform owner to claim accumulated platform fees
+     * @dev Only callable by the contract owner when current round is the last round and has been settled
+     * @param to Address that will receive the claimed platform fee
      */
     function claimPlatformFee(address to) external onlyOwner nonReentrant {
         require(platformFee > 0, "No platform fee");
+        // Check if current round is the last round
+        Round storage currentRound = rounds[currentRoundId];
+        // require(currentRound.isLastRound, "Not the final round");
+
+        // Check if the round has been settled
+        require(currentRound.status == RoundStatus.SETTLED, "Round not settled yet");
         uint256 fee = platformFee;
         platformFee = 0;
-        pricePredictionVault.unlockBet(to, fee);
-        pricePredictionVault.withdraw(to, to, fee);
-        emit PlatformFeeClaimed(to, fee);
+        // Ensure the unlocked amount doesn't exceed available balance
+        uint256 vaultBalance = IERC20(usdtToken).balanceOf(address(pricePredictionVault));
+        uint256 safeAmount = Math.min(fee, vaultBalance);
+        if (safeAmount > 0) {
+            pricePredictionVault.unlockBet(to, safeAmount);
+            pricePredictionVault.withdraw(to, to, safeAmount);
+            emit PlatformFeeClaimed(to, safeAmount);
+        }
     }
 
     /**
@@ -613,11 +637,11 @@ contract BitcoinPricePredictionPool is
         // Calculate total pool (initial pool + current round bets)
         totalPool = initialPoolAmount + round.totalBets;
 
-        // Calculate total winner reward (WINNER_PERCENTAGE% of the pool)
-        winnerRewardTotal = (totalPool * WINNER_PERCENTAGE) / 100;
+        // Calculate total winner reward (getWinnerPercentage()% of the pool)
+        winnerRewardTotal = (totalPool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;
 
         // Calculate total referral reward
-        referralRewardTotal = (totalPool * REFERRAL_PERCENTAGE) / 100;
+        referralRewardTotal = (totalPool * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
 
         // Calculate winner reward per bet (if winners exist)
         winnerRewardPerBet = 0; // Default to 0

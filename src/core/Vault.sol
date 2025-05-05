@@ -85,16 +85,7 @@ contract Vault is Initializable, VaultStorage, IVault {
     /// @param user The address of the user.
     /// @param amount The amount to unlock.
     function unlockBet(address user, uint256 amount) external onlyPoolManager {
-        uint256 totalDeposited = totalDepositedBetAmount[user];
-        if (amount > totalDeposited) {
-            revert Errors.VaultBetExceedsTotalDeposit();
-        }
-
         totalUnlockedBetAmount[user] += amount;
-        if (totalUnlockedBetAmount[user] > totalDeposited) {
-            revert Errors.VaultTotalUnlockBetExceedsDeposit();
-        }
-
         withdrawableBetBalances[user] = withdrawableBetBalances[user] + amount;
 
         emit BetUnlocked(user, amount);

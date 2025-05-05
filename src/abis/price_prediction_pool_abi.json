@@ -58,19 +58,6 @@
   },
   {
     "type": "function",
-    "name": "WINNER_PERCENTAGE",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "bets",
     "inputs": [
       {
@@ -614,6 +601,19 @@
   },
   {
     "type": "function",
+    "name": "getWinnerPercentage",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "pure"
+  },
+  {
+    "type": "function",
     "name": "initialPoolAmount",
     "inputs": [],
     "outputs": [
@@ -777,19 +777,6 @@
   {
     "type": "function",
     "name": "platformFeePercentage",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "poolBalance",
     "inputs": [],
     "outputs": [
       {
