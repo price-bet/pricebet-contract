@@ -76,6 +76,8 @@ abstract contract CommonStorage {
     uint256 public totalPlatformFees;
 
     // --------------------- Common Events ---------------------
+    /// @notice Emitted when round status changed
+    event RoundStatusChanged(uint256 indexed roundId, RoundStatus newStatus);
 
     /// @notice Emitted when a user claims rewards
     event RewardClaimed(address indexed user, uint256 amount);

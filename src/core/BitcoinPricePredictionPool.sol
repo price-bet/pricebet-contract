@@ -10,11 +10,18 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IVault} from "../interfaces/IVault.sol";
 import {IBitcoinPricePredictionPool} from "../interfaces/IBitcoinPricePredictionPool.sol";
 import {BitcoinPricePredictionPoolStorage} from "../storage/BitcoinPricePredictionPoolStorage.sol";
+import {AutomationCompatibleInterface} from
+    "@chainlink/contracts/src/v0.8/automation/interfaces/AutomationCompatibleInterface.sol";
+import "@chainlink/contracts/src/v0.8/automation/AutomationCompatible.sol";
+import {IVerifierProxy} from "@chainlink/contracts/src/v0.8/streams/IVerifierProxy.sol";
+import {IStreamVerifier} from "@chainlink/contracts/src/v0.8/streams/interfaces/IStreamVerifier.sol";
 /**
  * @title BitcoinPricePredictionPool
  * @notice Bitcoin price prediction pool with batch betting, reward distribution, and Vault-based asset management.
  * @dev All asset custody, deposit, unlock, and withdrawal are handled by the Vault contract.
  *      All events, enums, structs, and mappings are declared in the Storage contract.
+ *      Automated round management is handled by Chainlink Automation.
+ *      Price data is obtained from Chainlink Data Streams.
  */
 
 contract BitcoinPricePredictionPool is
@@ -23,9 +30,25 @@ contract BitcoinPricePredictionPool is
     OwnableUpgradeable,
     ReentrancyGuardUpgradeable,
     IBitcoinPricePredictionPool,
-    BitcoinPricePredictionPoolStorage // <--- Make storage visible!
+    BitcoinPricePredictionPoolStorage,
+    AutomationCompatibleInterface,
+    StreamsLookupCompatibleInterface
 {
+    /// @notice Chainlink Verifier Proxy for Data Streams
+    IVerifierProxy public verifierProxy;
+    /// @notice BTC/USD feed ID for Data Streams
+    bytes32 public btcUsdFeedId;
+    /// @notice Last verified report timestamp
+    uint256 public lastReportTimestamp;
+    /// @notice Last verified BTC/USD price
+    uint256 public lastBtcUsdPrice;
+    /// @notice Event emitted when a new price is received from Data Streams
+
+    event PriceUpdated(uint256 price, uint256 timestamp);
+    /// @notice Event emitted when Data Streams configuration is updated
+    event DataStreamsConfigUpdated(address verifierProxy, bytes32 feedId);
     /// @custom:oz-upgrades-unsafe-allow constructor
+
     constructor() {}
 
     /**
@@ -33,6 +56,8 @@ contract BitcoinPricePredictionPool is
      * @param _owner The contract owner.
      * @param _vault Vault contract address for asset custody.
      * @param _usdtToken USDT token contract address.
+     * @param _verifierProxy Chainlink Data Streams Verifier Proxy address.
+     * @param _btcUsdFeedId BTC/USD feed ID for Data Streams.
      * @param _initialPoolAmount Initial pool amount (in USDT's smallest unit).
      * @param _minBetAmount Minimum bet amount.
      */
@@ -40,6 +65,8 @@ contract BitcoinPricePredictionPool is
         address _owner,
         address _vault,
         address _usdtToken,
+        address _verifierProxy,
+        bytes32 _btcUsdFeedId,
         uint256 _initialPoolAmount,
         uint256 _minBetAmount
     ) external initializer {
@@ -49,11 +76,15 @@ contract BitcoinPricePredictionPool is
 
         require(_usdtToken != address(0), "Invalid USDT token address");
         require(_vault != address(0), "Invalid vault address");
+        require(_verifierProxy != address(0), "Invalid verifier proxy address");
+        require(_btcUsdFeedId != bytes32(0), "Invalid feed ID");
         require(_initialPoolAmount >= 2000 * 10 ** 6, "Initial pool must be at least 2000 USDT");
         require(_minBetAmount > 0, "Min bet amount must be greater than 0");
         require(_owner != address(0), "Invalid owner address");
 
         usdtToken = IERC20(_usdtToken);
+        verifierProxy = IVerifierProxy(_verifierProxy);
+        btcUsdFeedId = _btcUsdFeedId;
         initialPoolAmount = _initialPoolAmount;
         minBetAmount = _minBetAmount;
         launchTimestamp = block.timestamp;
@@ -61,6 +92,7 @@ contract BitcoinPricePredictionPool is
         pricePredictionVault = IVault(_vault);
 
         emit PoolInitialized(_initialPoolAmount, launchTimestamp);
+        emit DataStreamsConfigUpdated(_verifierProxy, _btcUsdFeedId);
 
         // Optionally: start the first round here, or let admin call it later
         _startNewRound();
@@ -496,6 +528,140 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
+     * @notice Update Chainlink Data Streams configuration (only callable by owner).
+     * @param _verifierProxy New Verifier Proxy address.
+     * @param _btcUsdFeedId New BTC/USD feed ID.
+     */
+    function updateDataStreamsConfig(address _verifierProxy, bytes32 _btcUsdFeedId) external onlyOwner {
+        require(_verifierProxy != address(0), "Invalid verifier proxy address");
+        require(_btcUsdFeedId != bytes32(0), "Invalid feed ID");
+        verifierProxy = IVerifierProxy(_verifierProxy);
+        btcUsdFeedId = _btcUsdFeedId;
+        emit DataStreamsConfigUpdated(_verifierProxy, _btcUsdFeedId);
+    }
+    /**
+     * @notice Chainlink Automation compatible checkUpkeep function.
+     * @dev This function checks if any automation tasks need to be performed.
+     * @dev It will trigger a StreamsLookup when price data is needed.
+     * @param checkData Additional data for the check (unused).
+     * @return upkeepNeeded Boolean indicating if upkeep is needed.
+     * @return performData Encoded data to use in performUpkeep.
+     */
+
+    function checkUpkeep(bytes calldata checkData)
+        external
+        view
+        override
+        returns (bool upkeepNeeded, bytes memory performData)
+    {
+        Round storage round = rounds[currentRoundId];
+        // Check if betting period ended and round needs to be locked
+        if (round.status == RoundStatus.BETTING && block.timestamp >= round.endBettingTime) {
+            return (true, abi.encode("lock", currentRoundId));
+        }
+        // Check if result time reached and round needs result
+        if (round.status == RoundStatus.LOCKED && block.timestamp >= round.resultTime) {
+            // Request data from Chainlink Data Streams
+            revert StreamsLookup(
+                "streams", // lookup type
+                abi.encode(btcUsdFeedId), // feed IDs
+                abi.encode("btc-usd"), // data needed
+                "0x0", // configuration ID (not used)
+                abi.encode("result", currentRoundId) // extra data
+            );
+        }
+        // Check if round has result and needs settlement
+        if (round.status == RoundStatus.RESULTED && round.totalBets > 0) {
+            address[] memory winners = priceToUsers[currentRoundId][round.resultPrice];
+            if (winners.length > 0) {
+                return (true, abi.encode("settle", currentRoundId));
+            }
+        }
+        // Check if round is settled and new round should start
+        if (round.status == RoundStatus.SETTLED && block.timestamp >= round.settleTime) {
+            return (true, abi.encode("newRound", 0));
+        }
+        return (false, "");
+    }
+    /**
+     * @notice Chainlink Automation compatible performUpkeep function.
+     * @dev Executes the action specified by performData.
+     * @param performData Encoded data specifying what action to perform.
+     */
+
+    function performUpkeep(bytes calldata performData) external override {
+        (string memory action, uint256 roundId) = abi.decode(performData, (string, uint256));
+        if (keccak256(bytes(action)) == keccak256(bytes("lock"))) {
+            // Lock the current round
+            Round storage round = rounds[roundId];
+            require(round.status == RoundStatus.BETTING, "Round not in betting status");
+            round.status = RoundStatus.LOCKED;
+            emit RoundStatusChanged(roundId, RoundStatus.LOCKED);
+        } else if (keccak256(bytes(action)) == keccak256(bytes("settle"))) {
+            // Settle the round
+            settleAndDistribute(roundId);
+            emit RoundStatusChanged(roundId, RoundStatus.SETTLED);
+        } else if (keccak256(bytes(action)) == keccak256(bytes("newRound"))) {
+            // Start a new round
+            _startNewRound();
+        }
+    }
+    /**
+     * @notice Callback function for Chainlink Data Streams
+     * @dev This function is called by Chainlink Automation when the streams lookup is performed
+     * @param values The values returned by the Data Streams
+     * @param extraData Additional data passed from checkUpkeep
+     * @return upkeepNeeded Boolean indicating if upkeep is needed
+     * @return performData Encoded data to use in performUpkeep
+     */
+
+    function checkCallback(bytes[] memory values, bytes memory extraData)
+        external
+        override
+        returns (bool, bytes memory)
+    {
+        require(values.length > 0, "No values received");
+        // Decode the extra data from checkUpkeep
+        (string memory action, uint256 roundId) = abi.decode(extraData, (string, uint256));
+        // Parse the BTC/USD price from the first value
+        uint256 btcUsdPrice = abi.decode(values[0], (uint256));
+        // Store the latest price
+        lastBtcUsdPrice = btcUsdPrice;
+        lastReportTimestamp = block.timestamp;
+        emit PriceUpdated(btcUsdPrice, block.timestamp);
+        // If the action is to set a result, use the received price
+        if (keccak256(bytes(action)) == keccak256(bytes("result"))) {
+            // Convert to our price format (assuming price is in 8 decimals)
+            uint256 formattedPrice = btcUsdPrice / 10000; // Convert to 4 decimals (price * 100)
+            // Set the result for the round
+            _setRoundResultWithPrice(roundId, formattedPrice);
+            return (true, abi.encode("settle", roundId));
+        }
+        return (false, "");
+    }
+    /**
+     * @notice Set the round result using price from Chainlink Data Streams.
+     * @param _roundId Round ID to set result for.
+     * @param _price BTC/USD price from Data Streams.
+     */
+
+    function _setRoundResultWithPrice(uint256 _roundId, uint256 _price) internal {
+        Round storage round = rounds[_roundId];
+        require(round.status == RoundStatus.LOCKED, "Round not locked");
+        require(block.timestamp >= round.resultTime, "Result time not reached");
+        require(_price > 0, "Invalid price");
+        round.resultPrice = _price;
+        round.status = RoundStatus.RESULTED;
+        address[] memory winners = priceToUsers[_roundId][_price];
+        round.winnerCount = winners.length;
+        round.hasWinner = winners.length > 0;
+        if (round.isLastRound && !round.hasWinner && round.isClosestMode) {
+            findClosestPrediction(_roundId, _price);
+        }
+        emit RoundResulted(_roundId, _price, round.hasWinner, round.winnerCount);
+        emit RoundStatusChanged(_roundId, RoundStatus.RESULTED);
+    }
+    /**
      * @notice Get current round information.
      * @return id Round ID.
      * @return startTime Round start time.
@@ -507,6 +673,7 @@ contract BitcoinPricePredictionPool is
      * @return isLastRound Whether this is the last round.
      * @return isClosestMode Whether closest prediction mode is active.
      */
+
     function getCurrentRound()
         external
         view
@@ -739,5 +906,14 @@ contract BitcoinPricePredictionPool is
         runningDays = (block.timestamp - launchTimestamp) / SECONDS_PER_DAY;
         minBetAmount_ = minBetAmount;
         maxBetsPerRound_ = maxBetsPerRound;
+    }
+    /**
+     * @notice Get the last BTC/USD price received from Data Streams
+     * @return price The last BTC/USD price
+     * @return timestamp The timestamp when the price was received
+     */
+
+    function getLastBtcUsdPrice() external view returns (uint256 price, uint256 timestamp) {
+        return (lastBtcUsdPrice, lastReportTimestamp);
     }
 }
