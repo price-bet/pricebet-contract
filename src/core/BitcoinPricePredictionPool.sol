@@ -108,7 +108,7 @@ contract BitcoinPricePredictionPool is
         if (currentRoundId > 0) {
             Round storage lastRound = rounds[currentRoundId];
             require(
-                lastRound.status == RoundStatus.RESULTED || block.timestamp > lastRound.settleTime,
+                lastRound.status == RoundStatus.SETTLED || block.timestamp > lastRound.settleTime,
                 "Previous round not finished"
             );
         }
@@ -390,6 +390,8 @@ contract BitcoinPricePredictionPool is
                 userStats[bettor].totalLosses += userBets.length;
             }
         }
+
+        round.status = RoundStatus.SETTLED;
     }
 
     /**

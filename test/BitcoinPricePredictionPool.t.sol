@@ -5,6 +5,7 @@ import "forge-std/Test.sol";
 import "../src/core/Vault.sol";
 import "../src/core/BitcoinPricePredictionPool.sol";
 import {BitcoinPricePredictionPoolStorage} from "../src/storage/BitcoinPricePredictionPoolStorage.sol";
+import {CommonStorage} from "../src/storage/CommonStorage.sol";
 import "./mocks/MockUSDT.sol";
 
 /**

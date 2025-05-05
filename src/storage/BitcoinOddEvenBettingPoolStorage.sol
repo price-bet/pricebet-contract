@@ -35,14 +35,13 @@ abstract contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
         uint256 lockTime; // Betting lock timestamp
         uint256 resultTime; // Result announcement timestamp
         uint256 settleTime; // Settlement time
-        RoundStatus state; // Current round state
+        RoundStatus status; // Current round status
         uint256 oddTotal; // Total ODD bets in  pool
         uint256 evenTotal; // Total EVEN bets in pool
         BetType result; // Actual result: ODD or EVEN
         uint256 bitcoinPrice; // Bitcoin price at result time
         uint256 digitSum; // Sum of all digits in the Bitcoin price
         uint256 winnerTotal; // Total winning bet amount in SMALL pool
-        bool isSettled; // Whether the round is settled
     }
 
     /// @notice Vault contract for all user funds and reward management.

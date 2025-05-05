@@ -36,7 +36,6 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
      * @return result The result (odd/even).
      * @return bitcoinPrice Bitcoin price at result time.
      * @return digitSum Digit sum of the price.
-     * @return isSettled Whether the round is settled.
      */
     function getRoundInfo(uint256 roundId)
         external
@@ -52,8 +51,7 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
             uint256 evenTotal,
             BitcoinOddEvenBettingPoolStorage.BetType result,
             uint256 bitcoinPrice,
-            uint256 digitSum,
-            bool isSettled
+            uint256 digitSum
         );
 
     /**
