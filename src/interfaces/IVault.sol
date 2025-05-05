@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.19;
+pragma solidity ^0.8.20;
 
 /// @title IVault
 /// @notice Interface for a Vault contract handling user bet deposits, withdrawals, and balance management.

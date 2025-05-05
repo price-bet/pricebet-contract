@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.19;
+pragma solidity ^0.8.20;
 
-import "@openzeppelin/contracts/utils/math/Math.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
@@ -10,7 +10,6 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IVault} from "../interfaces/IVault.sol";
 import {IBitcoinPricePredictionPool} from "../interfaces/IBitcoinPricePredictionPool.sol";
 import {BitcoinPricePredictionPoolStorage} from "../storage/BitcoinPricePredictionPoolStorage.sol";
-import {CommonStorage} from "../storage/CommonStorage.sol";
 /**
  * @title BitcoinPricePredictionPool
  * @notice Bitcoin price prediction pool with batch betting, reward distribution, and Vault-based asset management.
@@ -64,9 +63,10 @@ contract BitcoinPricePredictionPool is
         emit PoolInitialized(_initialPoolAmount, launchTimestamp);
 
         // Optionally: start the first round here, or let admin call it later
-        startNewRound();
+        _startNewRound();
     }
 
+    /// @notice Deploy the Vault contract.
     function _deployVault(address underlyingToken, address vault_) internal {
         pricePredictionVault = IVault(vault_);
         pricePredictionVault.initialize(underlyingToken, address(this));
@@ -75,15 +75,13 @@ contract BitcoinPricePredictionPool is
 
     /// @notice Deploy the pricePredictionVault contract.
     function deployVault(address token_, address vault_) external onlyOwner whenNotPaused {
-        pricePredictionVault = IVault(vault_);
-        pricePredictionVault.initialize(token_, address(this));
-        emit VaultCreated(token_, address(pricePredictionVault));
+        _deployVault(token_, vault_);
     }
+
     /**
      * @notice Set the maximum number of bets per user per round (onlyOwner).
      * @param _maxBets New maximum bets per round.
      */
-
     function setMaxBetsPerRound(uint256 _maxBets) external onlyOwner {
         require(_maxBets > 0 && _maxBets <= 100, "Invalid max bets");
         maxBetsPerRound = _maxBets;
@@ -93,7 +91,14 @@ contract BitcoinPricePredictionPool is
     /**
      * @notice Start a new prediction round, only owner or contract can start.
      */
-    function startNewRound() public {
+    function startNewRound() external onlyOwner {
+        _startNewRound();
+    }
+
+    /**
+     * @notice Start a new prediction round for internal use.
+     */
+    function _startNewRound() internal {
         // Only the owner or the contract itself can start a new round
         if (msg.sender != owner() && msg.sender != address(this)) {
             revert("Not authorized");
@@ -103,7 +108,7 @@ contract BitcoinPricePredictionPool is
         if (currentRoundId > 0) {
             Round storage lastRound = rounds[currentRoundId];
             require(
-                lastRound.status == RoundStatus.RESULTED || block.timestamp > lastRound.settleTime,
+                lastRound.status == RoundStatus.SETTLED || block.timestamp > lastRound.settleTime,
                 "Previous round not finished"
             );
         }
@@ -233,7 +238,7 @@ contract BitcoinPricePredictionPool is
         emit RoundResulted(_roundId, _resultPrice, round.hasWinner, round.winnerCount);
 
         if (_roundId == currentRoundId && block.timestamp >= round.settleTime) {
-            startNewRound();
+            _startNewRound();
         }
     }
 
@@ -385,6 +390,8 @@ contract BitcoinPricePredictionPool is
                 userStats[bettor].totalLosses += userBets.length;
             }
         }
+
+        round.status = RoundStatus.SETTLED;
     }
 
     /**
@@ -394,6 +401,7 @@ contract BitcoinPricePredictionPool is
      * @param amount The specific amount of rewards to claim
      */
     function claimRewards(uint256 amount) external override nonReentrant whenNotPaused {
+        require(amount > 0, "Amount must be greater than 0");
         // Calculate total rewards from all sources
         uint256 total = claimableWinnerReward[msg.sender] + claimableWinnerReferralReward[msg.sender]
             + claimableReferralBetReward[msg.sender];

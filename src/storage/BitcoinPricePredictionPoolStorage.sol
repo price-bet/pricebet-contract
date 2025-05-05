@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.19;
+pragma solidity ^0.8.20;
 
 import {CommonStorage} from "./CommonStorage.sol";
 import {IVault} from "../interfaces/IVault.sol";
@@ -37,9 +37,6 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
 
     /// @notice Minimum bet amount (in USDT smallest unit).
     uint256 public minBetAmount;
-
-    /// @notice Total pool balance (including initial and all bets).
-    uint256 public poolBalance;
 
     /// @notice Initial pool amount (at contract deployment).
     uint256 public initialPoolAmount;

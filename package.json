@@ -1,0 +1,34 @@
+{
+    "name": "pricebet-contract",
+    "version": "1.0.0",
+    "description": "PriceBet Smart Contracts",
+    "scripts": {
+        "compile": "forge build",
+        "test": "forge test",
+        "clean": "forge clean",
+        "fmt": "forge fmt",
+        "lint": "solhint 'src/**/*.sol'",
+        "lint:fix": "solhint 'src/**/*.sol' --fix",
+        "coverage": "forge coverage",
+        "deploy:local": "forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url http://localhost:8545 --broadcast --skip-simulation",
+        "deploy:local:verbose": "forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url http://localhost:8545 --broadcast --skip-simulation -vvvv",
+        "deploy:1": "forge script script/1_PricePrediction_Deploy.s.sol:DeployPricePredictionPoolScript --rpc-url http://localhost:8545 --broadcast --skip-simulation",
+        "deploy:2": "forge script script/2_OddEventBetting_Deploy.s.sol:DeployOddEvenPoolScript --rpc-url http://localhost:8545 --broadcast --skip-simulation",
+        "deploy:3": "forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url http://localhost:8545 --broadcast --skip-simulation",
+        "deploy:testnet": "forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url $RPC_URL --private-key $PRIVATE_KEY --broadcast --verify --etherscan-api-key $ETHERSCAN_API_KEY",
+        "deploy:mainnet": "forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url $RPC_URL --private-key $PRIVATE_KEY --broadcast --verify --etherscan-api-key $ETHERSCAN_API_KEY"
+    },
+    "keywords": [
+        "solidity",
+        "ethereum",
+        "smart-contracts",
+        "foundry"
+    ],
+    "devDependencies": {
+        "solhint": "^5.0.5"
+    },
+    "dependencies": {
+        "@openzeppelin/contracts": "^5.3.0",
+        "@openzeppelin/contracts-upgradeable": "^5.3.0"
+    }
+}

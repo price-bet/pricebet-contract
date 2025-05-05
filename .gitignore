@@ -102,3 +102,6 @@ Temporary Items
 **/broadcast
 /broadcast/*/31337/
 /broadcast/**/dry-run/
+
+node_modules
+yarn.lock
