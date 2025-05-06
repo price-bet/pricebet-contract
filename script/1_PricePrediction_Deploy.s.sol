@@ -2,10 +2,11 @@ pragma solidity ^0.8.20;
 
 import "../src/core/Vault.sol";
 import "../src/core/BitcoinPricePredictionPool.sol";
-import "./BaseScript.sol";
+import "./BaseDeployScript.sol";
 /**
  * @title DeployPricePredictionPoolScript
- * @notice Deploys Vault and BitcoinPricePredictionPool contracts, using shared setup from BaseDeployScript.
+ * @notice Deploys Vault and BitcoinPricePredictionPool contracts
+ * @dev Extends BaseDeployScript to reuse shared setup logic
  */
 
 contract DeployPricePredictionPoolScript is BaseDeployScript {
@@ -14,32 +15,44 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
     uint256 public minBetAmount;
 
     /**
-     * @notice Reads environment variables and sets up deployment parameters.
-     *         Deploys Vault if not provided.
+     * @notice Reads environment variables and sets up deployment parameters
+     * @dev Only reads environment variables without performing any deployments
      */
     function setUp() public virtual override {
         super.setUp();
 
-        // Read or deploy Vault contract
+        // Only read environment variables, don't deploy
         vaultAddress = vm.envOr("VAULT_ADDRESS", address(0));
+        // Read or set default values for initial pool amount and minimum bet amount
+        initialPoolAmount = vm.envOr("INITIAL_POOL_AMOUNT", uint256(2000 * 1e6)); // 2000 USDT default
+        minBetAmount = vm.envOr("MIN_BET_AMOUNT", uint256(1 * 1e6)); // 1 USDT default
+    }
+    /**
+     * @notice Deploys or retrieves the Vault contract
+     * @dev Should be called from the run() function to avoid duplicate deployments
+     */
+
+    function deployOrGetVault() internal {
         if (vaultAddress == address(0)) {
             console.log("No VAULT_ADDRESS provided. Deploying Vault...");
             Vault vault = new Vault();
             vaultAddress = address(vault);
             console.log("Vault deployed at:", vaultAddress);
         }
-
-        // Read or set default values for initial pool amount and minimum bet amount
-        initialPoolAmount = vm.envOr("INITIAL_POOL_AMOUNT", uint256(2000 * 1e6)); // 2000 USDT default
-        minBetAmount = vm.envOr("MIN_BET_AMOUNT", uint256(1 * 1e6)); // 1 USDT default
     }
 
     /**
-     * @notice Executes the deployment process with correct initialization sequence.
+     * @notice Executes the deployment process with correct initialization sequence
+     * @dev Main entry point for the deployment script
      */
     function run() external {
-        setUp();
-        // vm.selectFork(clientChain);
+        // Forge automatically calls setUp(), so we don't need to call it again here
+        vm.startBroadcast(deployerPrivateKey);
+        // Deploy or get USDT
+        deployOrGetUSDT();
+
+        // Deploy or get Vault
+        deployOrGetVault();
 
         // Output deployment configuration
         console.log("Deployment Configuration:");
@@ -50,8 +63,6 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
         console.log("Vault Address:", vaultAddress);
         console.log("Initial Pool Amount:", initialPoolAmount);
         console.log("Minimum Bet Amount:", minBetAmount);
-
-        vm.startBroadcast(deployerPrivateKey);
 
         // Deploy BitcoinPricePredictionPool
         BitcoinPricePredictionPool pool = new BitcoinPricePredictionPool();

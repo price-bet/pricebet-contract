@@ -21,7 +21,7 @@ abstract contract BaseDeployScript is Script {
 
     /**
      * @notice Reads environment variables and sets up common deployment parameters.
-     *         Deploys MockUSDT if USDT_ADDRESS is not provided.
+     * @dev Only reads environment variables without performing any deployments.
      */
     function setUp() public virtual {
         // Read RPC endpoint and create/select fork for testing
@@ -36,8 +36,15 @@ abstract contract BaseDeployScript is Script {
         uint256 ownerPrivateKey = vm.envOr("OWNER_PRIVATE_KEY", deployerPrivateKey);
         owner = vm.addr(ownerPrivateKey);
 
-        // Read or deploy MockUSDT contract
+        // Only read environment variables, don't deploy
         usdtAddress = vm.envOr("USDT_ADDRESS", address(0));
+    }
+    /**
+     * @notice Deploys or retrieves the USDT contract
+     * @dev Should be called from the run() function to avoid duplicate deployments
+     */
+
+    function deployOrGetUSDT() internal {
         if (usdtAddress == address(0)) {
             console.log("No USDT_ADDRESS provided. Deploying MockUSDT for testing...");
             MockUSDT mockUsdt = new MockUSDT("Mock USDT", "USDT", 6);
