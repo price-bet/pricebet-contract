@@ -38,23 +38,69 @@ abstract contract BaseDeployScript is Script {
 
         // Only read environment variables, don't deploy
         usdtAddress = vm.envOr("USDT_ADDRESS", address(0));
+        if (usdtAddress != address(0)) {
+            console.log("Using predefined USDT address:", usdtAddress);
+            // Verify if the address has code
+            uint256 codeSize;
+            address usdtLocalAddress = usdtAddress;
+            assembly {
+                codeSize := extcodesize(usdtLocalAddress)
+            }
+            console.log("USDT address code size:", codeSize);
+            if (codeSize == 0) {
+                console.log("WARNING: Provided USDT address has no code!");
+                // Reset to deploy a new one
+                usdtAddress = address(0);
+            }
+        }
     }
+
     /**
      * @notice Deploys or retrieves the USDT contract
      * @dev Should be called from the run() function to avoid duplicate deployments
      */
-
-    function deployOrGetUSDT() internal {
+    function deployOrGetUSDT() internal returns (address) {
         if (usdtAddress == address(0)) {
-            console.log("No USDT_ADDRESS provided. Deploying MockUSDT for testing...");
+            console.log("No valid USDT_ADDRESS provided. Deploying MockUSDT for testing...");
+
             MockUSDT mockUsdt = new MockUSDT("Mock USDT", "USDT", 6);
             usdtAddress = address(mockUsdt);
-            // Mint test tokens to deployer and owner
+            console.log("MockUSDT successfully deployed at:", usdtAddress);
+
+            // Verify contract code exists
+            uint256 codeSize;
+            address usdtLocalAddress = usdtAddress;
+            assembly {
+                codeSize := extcodesize(usdtLocalAddress)
+            }
+            console.log("Deployed USDT code size:", codeSize);
+            require(codeSize > 0, "Deployed USDT has no code");
+            // Make the contract persistent
+            vm.makePersistent(usdtAddress);
+            // Mint tokens and verify functionality
             mockUsdt.mint(deployer, 1_000_000 * 1e6);
+            console.log("Minted 1,000,000 USDT to deployer:", deployer);
             if (owner != deployer) {
                 mockUsdt.mint(owner, 1_000_000 * 1e6);
+                console.log("Minted 1,000,000 USDT to owner:", owner);
             }
-            console.log("MockUSDT deployed at:", usdtAddress);
+
+            // Verify the deployment
+            console.log("USDT symbol:", mockUsdt.symbol());
+            console.log("USDT decimals:", mockUsdt.decimals());
+            console.log("Initial supply:", mockUsdt.totalSupply());
+            console.log("Deployer balance:", mockUsdt.balanceOf(deployer));
+        } else {
+            console.log("Using existing USDT at:", usdtAddress);
+            vm.makePersistent(usdtAddress);
+            // Verify the contract
+            try MockUSDT(usdtAddress).symbol() returns (string memory symbol) {
+                console.log("USDT symbol verified:", symbol);
+            } catch {
+                console.log("Failed to verify USDT symbol - address might not be a valid ERC20");
+                revert("Invalid USDT address");
+            }
         }
+        return usdtAddress;
     }
 }

@@ -82,7 +82,7 @@ contract DeployOddEvenPoolScript is BaseDeployScript {
         vm.startBroadcast(deployerPrivateKey);
 
         // Deploy or get USDT contract
-        deployOrGetUSDT();
+        usdtAddress = deployOrGetUSDT();
         console.log("USDT Address:", usdtAddress);
 
         // Deploy or get Vault contract
