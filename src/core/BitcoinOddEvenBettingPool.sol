@@ -298,7 +298,7 @@ contract BitcoinOddEvenBettingPool is
             uint256 platformFee = (totalPool * platformFeePercentage) / PERCENTAGE_DENOMINATOR;
             totalPlatformFees += platformFee;
 
-            uint256 winnerReward = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+            uint256 winnerReward = (totalPool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;
             if (round.winnerTotal > 0) {
                 address[] memory users = roundUsers[roundId];
                 for (uint256 i = 0; i < users.length; i++) {
@@ -392,8 +392,8 @@ contract BitcoinOddEvenBettingPool is
         // Calculate total pool (odd + even bets)
         totalPool = round.oddTotal + round.evenTotal;
 
-        // Calculate total winner reward (WINNER_PERCENTAGE% of the pool)
-        winnerRewardTotal = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        // Calculate total winner reward (getWinnerPercentage()% of the pool)
+        winnerRewardTotal = (totalPool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;
 
         // Calculate total referral reward
         referralRewardTotal = (totalPool * referralPercentage) / PERCENTAGE_DENOMINATOR;

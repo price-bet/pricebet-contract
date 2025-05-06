@@ -113,4 +113,8 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
 
     /// @notice Emitted when the maximum bets per round is changed.
     event MaxBetsPerRoundChanged(uint256 newMax);
+
+    function getWinnerPercentage() public pure override returns (uint256) {
+        return 7000;
+    }
 }
