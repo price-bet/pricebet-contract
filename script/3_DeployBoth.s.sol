@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 import "../src/core/Vault.sol";
 import "../src/core/BitcoinPricePredictionPool.sol";
 import "../src/core/BitcoinOddEvenBettingPool.sol";
-import "./BaseScript.sol";
+import "./BaseDeployScript.sol";
 
 /**
  * @title DeployBothScript
@@ -51,44 +51,51 @@ contract DeployBothScript is BaseDeployScript {
      * @notice Executes the deployment of two Vaults and their respective pools, then serializes info to JSON.
      */
     function run() external {
-        setUp();
-        vm.selectFork(clientChain);
+        // Forge automatically calls setUp()
 
         // Output deployment configuration
         console.log("Deployment Configuration:");
         console.log("------------------------");
         console.log("Deployer:", deployer);
         console.log("Owner:", owner);
-        console.log("USDT Address:", usdtAddress);
         console.log("Initial Pool Amount:", initialPoolAmount);
         console.log("MinBetAmount (Price):", minBetAmountPrice);
         console.log("MinBetAmount (OddEven):", minBetAmountOddEven);
         console.log("Fee Percentage (basis points):", feePercentage);
         console.log("Referral Percentage (basis points):", referralPercentage);
+        console.log("------------------------");
 
         vm.startBroadcast(deployerPrivateKey);
+        deployOrGetUSDT();
+        console.log("USDT Address:", usdtAddress);
 
         // --- Deploy Vault and Pool for Bitcoin Price Prediction ---
         Vault vPrediction = new Vault();
         predictionVault = address(vPrediction);
+        console.log("PricePrediction Vault deployed at:", predictionVault);
 
         BitcoinPricePredictionPool prediction = new BitcoinPricePredictionPool();
         pricePredictionPool = address(prediction);
+        console.log("BitcoinPricePredictionPool deployed at:", pricePredictionPool);
 
         // Initialize Prediction Vault and Pool
         prediction.initialize(owner, predictionVault, usdtAddress, initialPoolAmount, minBetAmountPrice);
         vPrediction.initialize(usdtAddress, pricePredictionPool);
+        console.log("PricePrediction Pool initialized with minBetAmount:", minBetAmountPrice);
 
         // --- Deploy Vault and Pool for Odd-Even Betting ---
         Vault vOddEven = new Vault();
         oddEvenVault = address(vOddEven);
+        console.log("OddEven Vault deployed at:", oddEvenVault);
 
         BitcoinOddEvenBettingPool oePool = new BitcoinOddEvenBettingPool();
         oddEvenPool = address(oePool);
+        console.log("BitcoinOddEvenBettingPool deployed at:", oddEvenPool);
 
         // Initialize Odd-Even Vault and Pool
         oePool.initialize(owner, usdtAddress, oddEvenVault, feePercentage, referralPercentage);
         vOddEven.initialize(usdtAddress, oddEvenPool);
+        console.log("OddEven Pool initialized with minBetAmount:", minBetAmountOddEven);
 
         vm.stopBroadcast();
 
