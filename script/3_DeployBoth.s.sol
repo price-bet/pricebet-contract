@@ -66,7 +66,7 @@ contract DeployBothScript is BaseDeployScript {
         console.log("------------------------");
 
         vm.startBroadcast(deployerPrivateKey);
-        deployOrGetUSDT();
+        usdtAddress = deployOrGetUSDT();
         console.log("USDT Address:", usdtAddress);
 
         // --- Deploy Vault and Pool for Bitcoin Price Prediction ---

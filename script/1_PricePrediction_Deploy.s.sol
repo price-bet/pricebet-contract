@@ -38,6 +38,7 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
             Vault vault = new Vault();
             vaultAddress = address(vault);
             console.log("Vault deployed at:", vaultAddress);
+            vm.makePersistent(vaultAddress);
         }
     }
 
@@ -49,8 +50,12 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
         // Forge automatically calls setUp(), so we don't need to call it again here
         vm.startBroadcast(deployerPrivateKey);
         // Deploy or get USDT
-        deployOrGetUSDT();
-
+        usdtAddress = deployOrGetUSDT();
+        try MockUSDT(usdtAddress).symbol() returns (string memory symbol) {
+            console.log("USDT symbol verified:", symbol);
+        } catch {
+            revert("USDT contract is not accessible");
+        }
         // Deploy or get Vault
         deployOrGetVault();
 
@@ -66,6 +71,7 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
 
         // Deploy BitcoinPricePredictionPool
         BitcoinPricePredictionPool pool = new BitcoinPricePredictionPool();
+        vm.makePersistent(address(pool));
 
         // Initialize Pool contract
         pool.initialize(owner, vaultAddress, usdtAddress, initialPoolAmount, minBetAmount);
