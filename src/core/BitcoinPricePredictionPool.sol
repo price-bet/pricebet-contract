@@ -158,22 +158,22 @@ contract BitcoinPricePredictionPool is
      * @param _referrer Referrer address (zero address if no referrer).
      */
     function placeBets(uint256[] calldata _predictedPrices, address _referrer) external nonReentrant whenNotPaused {
-    // Get the current round
+        // Get the current round
         Round storage round = rounds[currentRoundId];
 
-    // Validate round and betting conditions
+        // Validate round and betting conditions
         require(block.timestamp >= round.startTime, "Betting not started");
         require(block.timestamp <= round.endBettingTime, "Betting period ended");
         require(round.status == RoundStatus.BETTING, "Round not in betting status");
         require(_predictedPrices.length > 0, "No bets");
         require(_predictedPrices.length <= maxBetsPerRound, "Exceeds max bets per tx");
 
-    // Validate referrer (cannot be self-referral)
+        // Validate referrer (cannot be self-referral)
         if (_referrer != address(0)) {
             require(_referrer != msg.sender, "Cannot refer yourself");
         }
 
-    // Check if user has already placed bets in this round and ensure max limit is not exceeded
+        // Check if user has already placed bets in this round and ensure max limit is not exceeded
         uint256 alreadyBetCount = bets[currentRoundId][msg.sender].length;
         require(alreadyBetCount + _predictedPrices.length <= maxBetsPerRound, "Exceeds max bets per round");
 
@@ -181,57 +181,47 @@ contract BitcoinPricePredictionPool is
         IERC20(usdtToken).approve(address(pricePredictionVault), totalAmount);
         pricePredictionVault.deposit(msg.sender, totalAmount);
 
-    // Handle referrer logic - record referrer if this is the user's first bet
-    address referrer = _referrer;
-    if (userReferrers[msg.sender] == address(0) && referrer != address(0)) {
-        userReferrers[msg.sender] = referrer;
-        userStats[referrer].totalReferrals += 1;
-    } else if (userReferrers[msg.sender] != address(0)) {
-        // Use the existing referrer if one is already registered
-        referrer = userReferrers[msg.sender];
+        // Handle referrer logic - record referrer if this is the user's first bet
+        address referrer = _referrer;
+        if (userReferrers[msg.sender] == address(0) && referrer != address(0)) {
+            userReferrers[msg.sender] = referrer;
+            userStats[referrer].totalReferrals += 1;
+        } else if (userReferrers[msg.sender] != address(0)) {
+            // Use the existing referrer if one is already registered
+            referrer = userReferrers[msg.sender];
         }
 
         // Update user statistics for bets
         userStats[msg.sender].totalBets += _predictedPrices.length;
         userStats[msg.sender].totalBetAmount += totalAmount;
-    // Add bettor to round bettors list if not already added
-    bool isBettorAdded = false;
-    for (uint256 i = 0; i < roundBettors[currentRoundId].length; i++) {
-        if (roundBettors[currentRoundId][i] == msg.sender) {
-            isBettorAdded = true;
-            break;
+        // Add bettor to round bettors list if not already added
+        bool isBettorAdded = false;
+        for (uint256 i = 0; i < roundBettors[currentRoundId].length; i++) {
+            if (roundBettors[currentRoundId][i] == msg.sender) {
+                isBettorAdded = true;
+                break;
+            }
         }
-    }
-    if (!isBettorAdded) {
-        roundBettors[currentRoundId].push(msg.sender);
-    }
-    // Create and store individual bets
+        if (!isBettorAdded) {
+            roundBettors[currentRoundId].push(msg.sender);
+        }
+        // Create and store individual bets
         for (uint256 i = 0; i < _predictedPrices.length; i++) {
-        // Add the bet to the user's bets for this round
+            // Add the bet to the user's bets for this round
             bets[currentRoundId][msg.sender].push(
-            Bet({
-                betAmount: minBetAmount,
-                predictedPrice: _predictedPrices[i],
-                referrer: referrer
-            })
+                Bet({betAmount: minBetAmount, predictedPrice: _predictedPrices[i], referrer: referrer})
             );
-        // Map the predicted price to the user
+            // Map the predicted price to the user
             priceToUsers[currentRoundId][_predictedPrices[i]].push(msg.sender);
-        
-        // Emit bet placed event
-        emit BetPlaced(
-            currentRoundId,
-            msg.sender,
-            minBetAmount,
-            _predictedPrices[i],
-            referrer
-        );
+
+            // Emit bet placed event
+            emit BetPlaced(currentRoundId, msg.sender, minBetAmount, _predictedPrices[i], referrer);
         }
-    // Update round statistics
+        // Update round statistics
         round.totalBets += totalAmount;
         round.totalBetCount += _predictedPrices.length;
 
-    // Lock the round if betting period has ended
+        // Lock the round if betting period has ended
         if (block.timestamp > round.endBettingTime) {
             round.status = RoundStatus.LOCKED;
         }
