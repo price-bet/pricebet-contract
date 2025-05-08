@@ -258,22 +258,25 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         // User1 claims all rewards (winner)
         uint256 user1InitialBalance = mockUSDT.balanceOf(user1);
+    uint256 user1ClaimableReward = pool.claimableWinnerReward(user1);
         vm.startPrank(user1);
-        pool.claimRewards(user1InitialBalance);
+    pool.claimRewards(user1ClaimableReward); 
         vm.stopPrank();
         assertEq(mockUSDT.balanceOf(user1), user1InitialBalance + winnerRewardEach);
 
         // User2 claims all rewards (winner, no referral)
         uint256 user2InitialBalance = mockUSDT.balanceOf(user2);
+    uint256 user2ClaimableReward = pool.claimableWinnerReward(user2);
         vm.startPrank(user2);
-        pool.claimRewards(user2InitialBalance);
+    pool.claimRewards(user2ClaimableReward); 
         vm.stopPrank();
         assertEq(mockUSDT.balanceOf(user2), user2InitialBalance + winnerRewardEach);
 
         // Referrer claims referral reward
         uint256 referrerInitialBalance = mockUSDT.balanceOf(referrer);
+    uint256 referrerClaimableReward = pool.claimableWinnerReferralReward(referrer);
         vm.startPrank(referrer);
-        pool.claimRewards(referrerInitialBalance);
+    pool.claimRewards(referrerClaimableReward); 
         vm.stopPrank();
         assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + referrerReward);
     }

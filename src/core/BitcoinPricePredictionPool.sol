@@ -158,18 +158,22 @@ contract BitcoinPricePredictionPool is
      * @param _referrer Referrer address (zero address if no referrer).
      */
     function placeBets(uint256[] calldata _predictedPrices, address _referrer) external nonReentrant whenNotPaused {
+    // Get the current round
         Round storage round = rounds[currentRoundId];
 
+    // Validate round and betting conditions
         require(block.timestamp >= round.startTime, "Betting not started");
         require(block.timestamp <= round.endBettingTime, "Betting period ended");
         require(round.status == RoundStatus.BETTING, "Round not in betting status");
         require(_predictedPrices.length > 0, "No bets");
         require(_predictedPrices.length <= maxBetsPerRound, "Exceeds max bets per tx");
 
+    // Validate referrer (cannot be self-referral)
         if (_referrer != address(0)) {
             require(_referrer != msg.sender, "Cannot refer yourself");
         }
 
+    // Check if user has already placed bets in this round and ensure max limit is not exceeded
         uint256 alreadyBetCount = bets[currentRoundId][msg.sender].length;
         require(alreadyBetCount + _predictedPrices.length <= maxBetsPerRound, "Exceeds max bets per round");
 
@@ -177,37 +181,57 @@ contract BitcoinPricePredictionPool is
         IERC20(usdtToken).approve(address(pricePredictionVault), totalAmount);
         pricePredictionVault.deposit(msg.sender, totalAmount);
 
-        // Record referrer if this is the user's first bet
-        if (userReferrers[msg.sender] == address(0) && _referrer != address(0)) {
-            userReferrers[msg.sender] = _referrer;
+    // Handle referrer logic - record referrer if this is the user's first bet
+    address referrer = _referrer;
+    if (userReferrers[msg.sender] == address(0) && referrer != address(0)) {
+        userReferrers[msg.sender] = referrer;
+        userStats[referrer].totalReferrals += 1;
+    } else if (userReferrers[msg.sender] != address(0)) {
+        // Use the existing referrer if one is already registered
+        referrer = userReferrers[msg.sender];
         }
-        address fixedReferrer = userReferrers[msg.sender];
+
         // Update user statistics for bets
         userStats[msg.sender].totalBets += _predictedPrices.length;
         userStats[msg.sender].totalBetAmount += totalAmount;
-        for (uint256 i = 0; i < _predictedPrices.length; i++) {
-            bets[currentRoundId][msg.sender].push(
-                Bet({amount: minBetAmount, predictedPrice: _predictedPrices[i], claimed: false, referrer: fixedReferrer})
-            );
-            priceToUsers[currentRoundId][_predictedPrices[i]].push(msg.sender);
-            roundBettors[currentRoundId].push(msg.sender);
-
-            emit BetPlaced(currentRoundId, msg.sender, minBetAmount, _predictedPrices[i], fixedReferrer);
+    // Add bettor to round bettors list if not already added
+    bool isBettorAdded = false;
+    for (uint256 i = 0; i < roundBettors[currentRoundId].length; i++) {
+        if (roundBettors[currentRoundId][i] == msg.sender) {
+            isBettorAdded = true;
+            break;
         }
+    }
+    if (!isBettorAdded) {
+        roundBettors[currentRoundId].push(msg.sender);
+    }
+    // Create and store individual bets
+        for (uint256 i = 0; i < _predictedPrices.length; i++) {
+        // Add the bet to the user's bets for this round
+            bets[currentRoundId][msg.sender].push(
+            Bet({
+                betAmount: minBetAmount,
+                predictedPrice: _predictedPrices[i],
+                referrer: referrer
+            })
+            );
+        // Map the predicted price to the user
+            priceToUsers[currentRoundId][_predictedPrices[i]].push(msg.sender);
+        
+        // Emit bet placed event
+        emit BetPlaced(
+            currentRoundId,
+            msg.sender,
+            minBetAmount,
+            _predictedPrices[i],
+            referrer
+        );
+        }
+    // Update round statistics
         round.totalBets += totalAmount;
         round.totalBetCount += _predictedPrices.length;
-        // Process referral reward using the recorded referrer only (if set and not zero)
-        if (fixedReferrer != address(0) && REFERRAL_PERCENTAGE > 0) {
-            uint256 referralReward = (totalAmount * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-            if (referralReward > 0) {
-                userRewards[fixedReferrer].referralRewards += referralReward;
-                userRewards[fixedReferrer].pendingRewards += referralReward;
-                userStats[fixedReferrer].totalReferrals += _predictedPrices.length;
-                userStats[fixedReferrer].totalReferralRewards += referralReward;
-                emit ReferralRewardPaid(fixedReferrer, msg.sender, referralReward);
-            }
-        }
 
+    // Lock the round if betting period has ended
         if (block.timestamp > round.endBettingTime) {
             round.status = RoundStatus.LOCKED;
         }
@@ -284,25 +308,28 @@ contract BitcoinPricePredictionPool is
 
         uint256 pool = initialPoolAmount + round.totalBets;
 
-        // 获取实际金库余额
+        // Get actual vault balance for verification
         uint256 actualVaultBalance = IERC20(usdtToken).balanceOf(address(pricePredictionVault));
 
-        // 使用 Forge 的 console.log 打印两个比较的值
+        // Log values for debugging
         console.log("Round ID:", _roundId);
         console.log("Theoretical Pool Amount:", pool);
         console.log("Actual Vault Balance:", actualVaultBalance);
 
+        // Get winners who predicted the exact price
         address[] memory winners = priceToUsers[_roundId][round.resultPrice];
-        uint256 winnerBetCount = winners.length;
-        require(winnerBetCount > 0, "No winners to distribute");
+        uint256 winnerCount = winners.length;
+        require(winnerCount > 0, "No winners to distribute");
 
         // Ensure total distribution doesn't exceed 100%
-        uint256 totalPercentage = (getWinnerPercentage() + REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        uint256 totalPercentage = (getWinnerPercentage() + WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
         require(totalPercentage <= 100, "Distribution percentages exceed 100%");
+        // Calculate and distribute winner rewards (using getWinnerPercentage())
         uint256 winnerTotalReward = (pool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;
-        uint256 winnerRewardEach = winnerTotalReward / winnerBetCount;
-        for (uint256 i = 0; i < winnerBetCount; i++) {
-            claimableWinnerReward[winners[i]] += winnerRewardEach;
+        uint256 winnerRewardEach = winnerTotalReward / winnerCount;
+        for (uint256 i = 0; i < winnerCount; i++) {
+            userRewards[winners[i]].pendingRewards += winnerRewardEach;
+            userRewards[winners[i]].winnerReward += winnerRewardEach;
             pricePredictionVault.unlockBet(winners[i], winnerRewardEach);
             // Update user statistics for wins
             userStats[winners[i]].totalWins += 1;
@@ -310,12 +337,15 @@ contract BitcoinPricePredictionPool is
             emit RewardBooked(_roundId, winners[i], winnerRewardEach, "Winner");
         }
 
+        // Process winner referrers (5% of pool)
         uint256 totalWinnerRefReward = 0;
-        address[] memory winnerReferrers = new address[](winnerBetCount);
-        for (uint256 i = 0; i < winnerBetCount; i++) {
+        address[] memory winnerReferrers = new address[](winnerCount);
+        // First, identify all winner referrers
+        for (uint256 i = 0; i < winnerCount; i++) {
             address winner = winners[i];
             Bet[] storage userBets = bets[_roundId][winner];
             address referrer = address(0);
+            // Find the referrer for the winning bet
             for (uint256 j = 0; j < userBets.length; j++) {
                 if (userBets[j].predictedPrice == round.resultPrice) {
                     referrer = userBets[j].referrer;
@@ -324,9 +354,11 @@ contract BitcoinPricePredictionPool is
             }
             winnerReferrers[i] = referrer;
         }
-        for (uint256 i = 0; i < winnerBetCount; i++) {
+        // Then, distribute rewards to unique winner referrers
+        for (uint256 i = 0; i < winnerCount; i++) {
             address referrer = winnerReferrers[i];
             if (referrer != address(0)) {
+                // Check if this referrer has already been paid
                 bool alreadyPaid = false;
                 for (uint256 j = 0; j < i; j++) {
                     if (winnerReferrers[j] == referrer) {
@@ -335,8 +367,10 @@ contract BitcoinPricePredictionPool is
                     }
                 }
                 if (!alreadyPaid) {
-                    uint256 refReward = (pool * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-                    claimableWinnerReferralReward[referrer] += refReward;
+                    // Calculate winner referral reward (5% of pool)
+                    uint256 refReward = (pool * WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+                    userRewards[referrer].pendingRewards += refReward;
+                    userRewards[referrer].winnerReferralReward += refReward;
                     pricePredictionVault.unlockBet(referrer, refReward);
                     totalWinnerRefReward += refReward;
                     emit RewardBooked(_roundId, referrer, refReward, "WinnerReferral");
@@ -344,10 +378,12 @@ contract BitcoinPricePredictionPool is
             }
         }
 
+        // Process bet referral rewards (5% of each referred bet amount)
         address[] memory refAddrList = new address[](round.totalBetCount);
         uint256[] memory refBetSum = new uint256[](round.totalBetCount);
         uint256 uniqueRefCount = 0;
         address[] memory bettors = roundBettors[_roundId];
+        // First, calculate total bet amount for each referrer
         for (uint256 i = 0; i < bettors.length; i++) {
             address bettor = bettors[i];
             Bet[] storage userBets = bets[_roundId][bettor];
@@ -372,16 +408,19 @@ contract BitcoinPricePredictionPool is
             }
         }
 
+        // Then, distribute bet referral rewards (5% of referred bet amounts)
         uint256 totalReferralRewards = 0;
         for (uint256 i = 0; i < uniqueRefCount; i++) {
-            uint256 refReward = (refBetSum[i] * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+            uint256 refReward = (refBetSum[i] * BET_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
             if (refReward > 0) {
-                claimableReferralBetReward[refAddrList[i]] += refReward;
+                userRewards[refAddrList[i]].pendingRewards += refReward;
+                userRewards[refAddrList[i]].referralBetReward += refReward;
                 pricePredictionVault.unlockBet(refAddrList[i], refReward);
                 totalReferralRewards += refReward;
                 emit RewardBooked(_roundId, refAddrList[i], refReward, "ReferralBet");
             }
         }
+        // Calculate remaining amount as platform fee
         uint256 distributed = winnerTotalReward + totalWinnerRefReward + totalReferralRewards;
         if (pool > distributed) {
             uint256 fee = pool - distributed;
@@ -391,7 +430,7 @@ contract BitcoinPricePredictionPool is
         for (uint256 i = 0; i < bettors.length; i++) {
             address bettor = bettors[i];
             bool isWinner = false;
-            for (uint256 j = 0; j < winnerBetCount; j++) {
+            for (uint256 j = 0; j < winnerCount; j++) {
                 if (winners[j] == bettor) {
                     isWinner = true;
                     break;
@@ -414,44 +453,21 @@ contract BitcoinPricePredictionPool is
      */
     function claimRewards(uint256 amount) external override nonReentrant whenNotPaused {
         require(amount > 0, "Amount must be greater than 0");
-        // Calculate total rewards from all sources
-        uint256 total = claimableWinnerReward[msg.sender] + claimableWinnerReferralReward[msg.sender]
-            + claimableReferralBetReward[msg.sender];
 
-        // Ensure user has rewards to claim
-        require(total > 0, "No rewards to claim");
+        // 确保用户有足够的奖励可以领取
 
-        // Ensure requested amount is not greater than available rewards
-        require(amount <= total, "Amount exceeds available rewards");
+        UserRewards storage rewards = userRewards[msg.sender];
 
-        // Calculate how much to deduct from each reward type
-        uint256 remainingAmount = amount;
+        require(rewards.pendingRewards >= amount, "Insufficient pending rewards");
 
-        // First deduct from winner reward
-        uint256 winnerRewardDeduction = Math.min(claimableWinnerReward[msg.sender], remainingAmount);
-        claimableWinnerReward[msg.sender] -= winnerRewardDeduction;
-        remainingAmount -= winnerRewardDeduction;
+        // 更新用户奖励记录
+        rewards.pendingRewards -= amount;
+        rewards.claimedRewards += amount;
 
-        // Then deduct from winner referral reward if needed
-        if (remainingAmount > 0) {
-            uint256 winnerReferralRewardDeduction = Math.min(claimableWinnerReferralReward[msg.sender], remainingAmount);
-            claimableWinnerReferralReward[msg.sender] -= winnerReferralRewardDeduction;
-            remainingAmount -= winnerReferralRewardDeduction;
-        }
-
-        // Finally deduct from referral bet reward if needed
-        if (remainingAmount > 0) {
-            uint256 referralBetRewardDeduction = Math.min(claimableReferralBetReward[msg.sender], remainingAmount);
-            claimableReferralBetReward[msg.sender] -= referralBetRewardDeduction;
-        }
-        // Update user rewards tracking
-        userRewards[msg.sender].pendingRewards -= amount;
-        userRewards[msg.sender].claimedRewards += amount;
-
-        // Withdraw the specified amount from vault to the user
+        // 从金库中提取指定金额给用户
         pricePredictionVault.withdraw(msg.sender, msg.sender, amount);
 
-        // Emit event for the claimed rewards
+        // 发出奖励领取事件
         emit RewardClaimed(msg.sender, amount);
     }
 

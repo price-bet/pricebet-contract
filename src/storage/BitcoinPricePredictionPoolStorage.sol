@@ -26,9 +26,8 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
 
     /// @notice Information about a user's bet.
     struct Bet {
-        uint256 amount; // Bet amount (always minBetAmount)
+        uint256 betAmount; // Bet amount
         uint256 predictedPrice; // User's predicted price
-        bool claimed; // Whether the reward has been claimed (legacy, not used in new model)
         address referrer; // Referrer address
     }
 
@@ -49,18 +48,6 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
 
     /// @notice Number of seconds in one day.
     uint256 public constant SECONDS_PER_DAY = 86400;
-
-    /// @notice Claimable reward for winners.
-    mapping(address => uint256) public claimableWinnerReward;
-
-    /// @notice Claimable reward for winner's referrers.
-    mapping(address => uint256) public claimableWinnerReferralReward;
-
-    /// @notice Claimable reward for referrers of all bets.
-    mapping(address => uint256) public claimableReferralBetReward;
-
-    /// @notice Accumulated platform fee.
-    uint256 public platformFee;
 
     /// @notice Maximum number of bets allowed per user per round.
     uint256 public maxBetsPerRound;
