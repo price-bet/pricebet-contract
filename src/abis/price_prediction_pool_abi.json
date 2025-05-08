@@ -83,7 +83,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "predictedPrice",
+        "name": "betValue",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -291,12 +291,12 @@
         "internalType": "uint256"
       },
       {
-        "name": "totalBets",
+        "name": "totalBetCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "totalBetCount",
+        "name": "totalBetCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -459,7 +459,7 @@
             "internalType": "uint256"
           },
           {
-            "name": "predictedPrice",
+            "name": "betValue",
             "type": "uint256",
             "internalType": "uint256"
           },
@@ -543,7 +543,7 @@
     ],
     "outputs": [
       {
-        "name": "totalBets",
+        "name": "totalBetCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -763,7 +763,7 @@
   },
   {
     "type": "function",
-    "name": "platformFee",
+    "name": "totalPlatformFees",
     "inputs": [],
     "outputs": [
       {
@@ -831,7 +831,7 @@
   },
   {
     "type": "function",
-    "name": "referralPercentage",
+    "name": "referralBetPercentage",
     "inputs": [],
     "outputs": [
       {
@@ -923,12 +923,12 @@
         "internalType": "uint256"
       },
       {
-        "name": "totalBets",
+        "name": "totalBetCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "totalBetCount",
+        "name": "totalBetCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -1146,7 +1146,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "predictedPrice",
+        "name": "betValue",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"

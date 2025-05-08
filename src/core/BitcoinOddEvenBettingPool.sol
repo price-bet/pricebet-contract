@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
+import "../storage/CommonStorage.sol";
 import "../storage/BitcoinOddEvenBettingPoolStorage.sol";
 import "../interfaces/IBitcoinOddEvenBettingPool.sol";
 import {IVault} from "../interfaces/IVault.sol";
@@ -21,12 +22,10 @@ contract BitcoinOddEvenBettingPool is
     PausableUpgradeable,
     OwnableUpgradeable,
     ReentrancyGuardUpgradeable,
+    CommonStorage,
     BitcoinOddEvenBettingPoolStorage,
     IBitcoinOddEvenBettingPool
 {
-    /// @dev Minimum bet amount per unit (e.g., 5 USDT)
-    uint256 public constant MIN_BET_AMOUNT = 5 * 1e6; // 5 USDT with 6 decimals
-
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {}
 
@@ -51,7 +50,8 @@ contract BitcoinOddEvenBettingPool is
         address _usdtToken,
         address _vault,
         uint256 _platformFeePercentage,
-        uint256 _referralPercentage
+        uint256 _referralPercentage,
+        uint256 _minBetAmount
     ) external initializer {
         __Ownable_init(_owner);
         __Pausable_init();
@@ -61,13 +61,15 @@ contract BitcoinOddEvenBettingPool is
         require(_vault != address(0), "Invalid vault address");
         require(_platformFeePercentage <= 1000, "Fee too high"); // Max 10%
         require(_referralPercentage <= 1000, "Referral percentage too high"); // Max 10%
+        require(_minBetAmount > 0, "Min bet amount must be greater than 0");
         require(_owner != address(0), "Invalid owner address");
         require(_platformFeePercentage + _referralPercentage <= 1000, "Total fees too high");
 
         usdtToken = IERC20(_usdtToken);
         oddEvenVault = IVault(_vault);
         platformFeePercentage = _platformFeePercentage;
-        referralPercentage = _referralPercentage;
+        referralBetPercentage = _referralPercentage;
+        minBetAmount = _minBetAmount;
         roundDuration = 30 minutes; // Default round duration
 
         // Start the first round
@@ -114,60 +116,62 @@ contract BitcoinOddEvenBettingPool is
      * @notice Place multiple bets on the odd/even outcome of Bitcoin price digits sum.
      * @dev The referrer address is only recorded on the user's first bet if it is not the zero address.
      *      If the user does not provide a referrer (zero address), no referrer is recorded.
-     *      The user cannot refer themself (unless referrer is zero address).
+     *      The user cannot refer themself.
      *      All subsequent bets will always use the initially recorded referrer, regardless of the input parameter.
      *      Each bet is treated as an independent unit with the minimum bet amount.
      *      All referral statistics and rewards are based on the first referrer only (if any).
-     * @param betTypes  Array of bet types: 0=ODD, 1=EVEN. Length must equal amount.
-     * @param amount    Number of bets (must match betTypes.length and > 0)
-     * @param referrer Referrer address (zero address if no referrer)
+     * @param _bets Array of Bet structures containing betCounts and betValue (0=ODD, 1=EVEN).
+     * @param _referrer Referrer address (zero address if no referrer)
      */
-    function placeBets(BetType[] calldata betTypes, uint256 amount, address referrer)
-        external
-        nonReentrant
-        whenNotPaused
-    {
-        require(amount > 0, "Amount must be positive");
-        require(betTypes.length == amount, "betTypes length must match amount");
-        require(referrer == address(0) || referrer != msg.sender, "Cannot refer yourself");
-
-        // Record the referrer only at the user's first bet and only if not zero address
-        if (userReferrers[msg.sender] == address(0) && referrer != address(0)) {
-            userReferrers[msg.sender] = referrer;
-        }
-        address fixedReferrer = userReferrers[msg.sender];
+    function placeBets(Bet[] calldata _bets, address _referrer) external override nonReentrant whenNotPaused {
+        // Get the current round
         Round storage round = rounds[currentRoundId];
+        // Validate round and betting conditions
         require(round.status == RoundStatus.BETTING, "Round is not in betting state");
         require(block.timestamp < round.lockTime, "Betting period has ended");
+        require(_bets.length > 0, "No bets");
+        // Validate referrer (cannot be self-referral)
+        require(_referrer == address(0) || _referrer != msg.sender, "Cannot refer yourself");
 
-        uint256 totalAmount = amount * MIN_BET_AMOUNT;
+        // Record the referrer only at the user's first bet and only if not zero address
+        if (userReferrers[msg.sender] == address(0) && _referrer != address(0)) {
+            userReferrers[msg.sender] = _referrer;
+            userStats[_referrer].totalReferrals += 1;
+        }
+        // Use the recorded referrer for all operations
+        address fixedReferrer = userReferrers[msg.sender];
+
+        // Calculate total bet counts and total amount
+        uint256 totalBetCounts = 0;
+        uint256 totalAmount = 0;
+        uint256 oddTotal = 0;
+        uint256 evenTotal = 0;
+        for (uint256 i = 0; i < _bets.length; i++) {
+            require(_bets[i].betCounts > 0, "Bet count must be greater than 0");
+            require(_bets[i].betValue == 0 || _bets[i].betValue == 1, "Invalid betValue"); // 0=ODD, 1=EVEN
+
+            totalBetCounts += _bets[i].betCounts;
+            // Calculate amount for this bet
+            uint256 betAmount = _bets[i].betCounts * minBetAmount;
+            // Update odd/even totals
+            if (_bets[i].betValue == 0) {
+                // ODD
+                oddTotal += betAmount;
+            } else {
+                // EVEN
+                evenTotal += betAmount;
+            }
+        }
+        // Calculate total amount
+        totalAmount = totalBetCounts * minBetAmount;
 
         // Check if this is the user's first bet in the current round
         bool isFirstBet = (userBets[currentRoundId][msg.sender].length == 0);
 
-        uint256 oddTotal = 0;
-        uint256 evenTotal = 0;
+        // Store user bets
 
-        // Record each unit bet as an independent Bet struct
-        for (uint256 i = 0; i < amount; i++) {
-            BetType betType = betTypes[i];
-            require(uint8(betType) <= 1, "Invalid bet type"); // 0=ODD, 1=EVEN
-
-            userBets[currentRoundId][msg.sender].push(
-                Bet({
-                    user: msg.sender,
-                    betType: betType,
-                    amount: MIN_BET_AMOUNT,
-                    claimed: false,
-                    referrer: fixedReferrer // Always use the recorded referrer (could be zero address)
-                })
-            );
-
-            if (betType == BetType.ODD) {
-                oddTotal += MIN_BET_AMOUNT;
-            } else {
-                evenTotal += MIN_BET_AMOUNT;
-            }
+        for (uint256 i = 0; i < _bets.length; i++) {
+            userBets[currentRoundId][msg.sender].push(Bet({betCounts: _bets[i].betCounts, betValue: _bets[i].betValue}));
         }
 
         // Update pool totals
@@ -180,21 +184,15 @@ contract BitcoinOddEvenBettingPool is
         }
 
         // Update user statistics for bets
-        userStats[msg.sender].totalBets += amount;
-        userStats[msg.sender].totalBetAmount += totalAmount;
-        // Process referral reward using the recorded referrer only (if set and not zero)
-        if (fixedReferrer != address(0) && referralPercentage > 0) {
-            uint256 referralReward = (totalAmount * referralPercentage) / PERCENTAGE_DENOMINATOR;
-            if (referralReward > 0) {
-                userRewards[fixedReferrer].referralRewards += referralReward;
-                userRewards[fixedReferrer].pendingRewards += referralReward;
-                userStats[fixedReferrer].totalReferrals += amount;
-                userStats[fixedReferrer].totalReferralRewards += referralReward;
-                emit ReferralRewardPaid(fixedReferrer, msg.sender, referralReward);
-            }
+        userStats[msg.sender].totalBetCounts += totalBetCounts;
+
+        // Emit bet events if there were bets of each type
+        if (oddTotal > 0) {
+            emit BetPlaced(currentRoundId, msg.sender, BetType.ODD, oddTotal, fixedReferrer); // 0 = ODD
         }
-        emit BetPlaced(currentRoundId, msg.sender, BetType.ODD, oddTotal, fixedReferrer);
-        emit BetPlaced(currentRoundId, msg.sender, BetType.EVEN, evenTotal, fixedReferrer);
+        if (evenTotal > 0) {
+            emit BetPlaced(currentRoundId, msg.sender, BetType.EVEN, evenTotal, fixedReferrer); // 1 = EVEN
+        }
 
         // Transfer total USDT from user to vault
         oddEvenVault.deposit(msg.sender, totalAmount);
@@ -287,27 +285,32 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Internal function: distribute rewards for a specific round.
-     *      Only credits pendingRewards; users must claim manually.
-     * @param roundId Round ID to distribute rewards for
+     * @dev Distributes rewards for a specific round.
+     *
+     * The total pool is split as follows:
+     * - 90% of the total pool is distributed among the winners proportionally to their bet counts.
+     * - 5% of each user's bet amount goes to their referrer as a referral reward.
+     * - The remaining amount is collected as platform service fees.
+     *
+     * @param roundId The ID of the round to distribute rewards for.
      */
     function _distributeRewards(uint256 roundId) internal {
         Round storage round = rounds[roundId];
         uint256 totalPool = round.oddTotal + round.evenTotal;
         if (totalPool > 0) {
-            uint256 platformFee = (totalPool * platformFeePercentage) / PERCENTAGE_DENOMINATOR;
-            totalPlatformFees += platformFee;
+            uint256 totalPlatformFees = (totalPool * platformFeePercentage) / PERCENTAGE_DENOMINATOR;
+            totalPlatformFees += totalPlatformFees;
 
+            // Calculate the total amount to be distributed to winners (90% of the pool)
             uint256 winnerReward = (totalPool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;
             if (round.winnerTotal > 0) {
                 address[] memory users = roundUsers[roundId];
                 for (uint256 i = 0; i < users.length; i++) {
                     Bet[] storage bets = userBets[roundId][users[i]];
                     for (uint256 j = 0; j < bets.length; j++) {
-                        if (bets[j].betType == round.result) {
-                            uint256 reward = (winnerReward * bets[j].amount) / round.winnerTotal;
+                        if (bets[j].betValue == uint256(round.result)) {
+                            uint256 reward = (winnerReward * bets[j].betCounts) / round.winnerTotal;
                             if (reward > 0) {
-                                bets[j].claimed = true;
                                 userRewards[users[i]].pendingRewards += reward;
                                 userStats[users[i]].totalWins += 1;
                                 userStats[users[i]].totalWinAmount += reward;
@@ -342,14 +345,30 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
+     * @notice Allows the platform owner to claim accumulated platform fees
+     * @dev Only callable by the contract owner when current round is the last round and has been settled
+     * @param to Address that will receive the claimed platform fee
+     */
+    function claimPlatformFee(address to) external override onlyOwner nonReentrant {}
+    /**
      * @notice Deploy the oddEvenVault contract.
      * @param token_ The token address to be used by the vault.
      * @param vault_ The address of the vault contract.
      */
+
     function deployVault(address token_, address vault_) external onlyOwner whenNotPaused {
         oddEvenVault = IVault(vault_);
         oddEvenVault.initialize(token_, address(this));
         emit VaultCreated(token_, address(oddEvenVault));
+    }
+
+    /**
+     * @notice Set minimum bet amount (only callable by owner).
+     * @param _minBetAmount New minimum bet amount.
+     */
+    function setMinBetAmount(uint256 _minBetAmount) external onlyOwner whenNotPaused {
+        require(_minBetAmount > 0, "Min bet amount must be greater than 0");
+        minBetAmount = _minBetAmount;
     }
 
     // ----------- View and Interface Functions -----------
@@ -369,8 +388,8 @@ contract BitcoinOddEvenBettingPool is
      * @return roundId Current round ID
      * @return totalPool Total pool amount (odd + even bets)
      * @return winnerRewardTotal Total reward allocated for winners (if any)
-     * @return oddPotentialReward Potential reward if ODD wins (per MIN_BET_AMOUNT)
-     * @return evenPotentialReward Potential reward if EVEN wins (per MIN_BET_AMOUNT)
+     * @return oddPotentialReward Potential reward if ODD wins (per minBetAmount)
+     * @return evenPotentialReward Potential reward if EVEN wins (per minBetAmount)
      * @return referralRewardTotal Total referral rewards available
      * @return status Current round status
      */
@@ -396,7 +415,7 @@ contract BitcoinOddEvenBettingPool is
         winnerRewardTotal = (totalPool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;
 
         // Calculate total referral reward
-        referralRewardTotal = (totalPool * referralPercentage) / PERCENTAGE_DENOMINATOR;
+        referralRewardTotal = (totalPool * referralBetPercentage) / PERCENTAGE_DENOMINATOR;
 
         // Calculate potential reward per unit bet for each outcome
         oddPotentialReward = 0;
@@ -404,14 +423,14 @@ contract BitcoinOddEvenBettingPool is
 
         // Only calculate potential rewards if there are bets
         if (totalPool > 0) {
-            // If ODD wins, calculate reward per MIN_BET_AMOUNT
+            // If ODD wins, calculate reward per minBetAmount
             if (round.oddTotal > 0) {
-                oddPotentialReward = (winnerRewardTotal * MIN_BET_AMOUNT) / round.oddTotal;
+                oddPotentialReward = (winnerRewardTotal * minBetAmount) / round.oddTotal;
             }
 
-            // If EVEN wins, calculate reward per MIN_BET_AMOUNT
+            // If EVEN wins, calculate reward per minBetAmount
             if (round.evenTotal > 0) {
-                evenPotentialReward = (winnerRewardTotal * MIN_BET_AMOUNT) / round.evenTotal;
+                evenPotentialReward = (winnerRewardTotal * minBetAmount) / round.evenTotal;
             }
         }
 
@@ -454,7 +473,7 @@ contract BitcoinOddEvenBettingPool is
             RoundStatus state,
             uint256 oddTotal,
             uint256 evenTotal,
-            BetType result,
+            uint256 result,
             uint256 bitcoinPrice,
             uint256 digitSum
         )
@@ -469,7 +488,7 @@ contract BitcoinOddEvenBettingPool is
             round.status,
             round.oddTotal,
             round.evenTotal,
-            round.result,
+            uint256(round.result),
             round.bitcoinPrice,
             round.digitSum
         );
@@ -481,10 +500,9 @@ contract BitcoinOddEvenBettingPool is
      * @return startTime The round's start timestamp.
      * @return lockTime The timestamp when betting locks.
      * @return resultTime The timestamp when result is submitted.
-     * @return state The current state of the round.
+     * @return status The current status of the round.
      * @return oddTotal Total amount bet on odd.
      * @return evenTotal Total amount bet on even.
-     * @return timeRemaining Time remaining for the current phase (seconds).
      */
     function getCurrentRound()
         external
@@ -495,36 +513,21 @@ contract BitcoinOddEvenBettingPool is
             uint256 startTime,
             uint256 lockTime,
             uint256 resultTime,
-            RoundStatus state,
+            uint8 status,
             uint256 oddTotal,
-            uint256 evenTotal,
-            uint256 timeRemaining
+            uint256 evenTotal
         )
     {
         Round storage round = rounds[currentRoundId];
-        uint256 remaining;
-        if (round.status == RoundStatus.BETTING && block.timestamp < round.lockTime) {
-            remaining = round.lockTime - block.timestamp;
-        } else if (
-            (round.status == RoundStatus.BETTING || round.status == RoundStatus.LOCKED)
-                && block.timestamp < round.resultTime
-        ) {
-            remaining = round.resultTime - block.timestamp;
-        } else if (round.status == RoundStatus.RESULTED && block.timestamp < round.settleTime) {
-            remaining = round.settleTime - block.timestamp;
-        } else {
-            remaining = 0;
-        }
 
         return (
             round.id,
             round.startTime,
             round.lockTime,
             round.resultTime,
-            round.status,
+            uint8(round.status),
             round.oddTotal,
-            round.evenTotal,
-            remaining
+            round.evenTotal
         );
     }
 
@@ -533,23 +536,36 @@ contract BitcoinOddEvenBettingPool is
      * @param user The address of the user.
      * @return pendingRewards The amount of rewards pending for the user.
      * @return claimedRewards The amount of rewards already claimed by the user.
-     * @return referralRewards The amount of referral rewards earned by the user.
+     * @return winnerReward The amount of rewards earned from winning predictions.
+     * @return winnerReferralReward The amount of rewards earned as a referrer of winners.
+     * @return referralBetReward The amount of rewards earned from referring bettors.
      */
     function getUserRewards(address user)
         external
         view
         override
-        returns (uint256 pendingRewards, uint256 claimedRewards, uint256 referralRewards)
+        returns (
+            uint256 pendingRewards,
+            uint256 claimedRewards,
+            uint256 winnerReward,
+            uint256 winnerReferralReward,
+            uint256 referralBetReward
+        )
     {
         UserRewards storage rewards = userRewards[user];
-        return (rewards.pendingRewards, rewards.claimedRewards, rewards.referralRewards);
+        return (
+            rewards.pendingRewards,
+            rewards.claimedRewards,
+            rewards.winnerReward,
+            rewards.winnerReferralReward,
+            rewards.referralBetReward
+        );
     }
 
     /**
      * @notice Returns user's statistics.
      * @param user The address of the user.
-     * @return totalBets The total number of bets placed by the user.
-     * @return totalBetAmount The total amount of bets placed by the user.
+     * @return totalBetCounts The total number of bets placed by the user.
      * @return totalWins The total number of wins by the user.
      * @return totalWinAmount The total amount won by the user.
      * @return totalLosses The total number of losses by the user.
@@ -561,8 +577,7 @@ contract BitcoinOddEvenBettingPool is
         view
         override
         returns (
-            uint256 totalBets,
-            uint256 totalBetAmount,
+            uint256 totalBetCounts,
             uint256 totalWins,
             uint256 totalWinAmount,
             uint256 totalLosses,
@@ -572,8 +587,7 @@ contract BitcoinOddEvenBettingPool is
     {
         UserStats storage stats = userStats[user];
         return (
-            stats.totalBets,
-            stats.totalBetAmount,
+            stats.totalBetCounts,
             stats.totalWins,
             stats.totalWinAmount,
             stats.totalLosses,
@@ -594,9 +608,9 @@ contract BitcoinOddEvenBettingPool is
     /**
      * @notice Returns the total bet amount in a round.
      * @param roundId The round ID.
-     * @return totalBets The total amount bet in the round.
+     * @return totalBetCounts The total amount bet in the round.
      */
-    function getRoundTotalBets(uint256 roundId) external view override returns (uint256 totalBets) {
+    function getRoundTotalBets(uint256 roundId) external view override returns (uint256 totalBetCounts) {
         Round storage round = rounds[roundId];
         return round.oddTotal + round.evenTotal;
     }
@@ -628,11 +642,8 @@ contract BitcoinOddEvenBettingPool is
         returns (int256 netProfit, int256 profitPercentage)
     {
         UserStats storage stats = userStats[user];
-        if (stats.totalBetAmount == 0) {
-            return (0, 0);
-        }
-        netProfit = int256(stats.totalWinAmount) - int256(stats.totalBetAmount);
-        profitPercentage = (netProfit * 10000) / int256(stats.totalBetAmount);
+        netProfit = int256(stats.totalWinAmount) - int256(stats.totalBetCounts * minBetAmount);
+        profitPercentage = (netProfit * 10000) / int256(stats.totalBetCounts * minBetAmount);
         return (netProfit, profitPercentage);
     }
 
@@ -644,7 +655,7 @@ contract BitcoinOddEvenBettingPool is
      */
     function setPlatformFeePercentage(uint256 _platformFeePercentage) external onlyOwner {
         require(_platformFeePercentage <= 1000, "Fee too high");
-        require(_platformFeePercentage + referralPercentage <= 1000, "Total fees too high");
+        require(_platformFeePercentage + referralBetPercentage <= 1000, "Total fees too high");
         uint256 oldPercentage = platformFeePercentage;
         platformFeePercentage = _platformFeePercentage;
         emit PlatformFeePercentageUpdated(oldPercentage, _platformFeePercentage);
@@ -657,8 +668,8 @@ contract BitcoinOddEvenBettingPool is
     function setReferralPercentage(uint256 _referralPercentage) external onlyOwner {
         require(_referralPercentage <= 1000, "Referral percentage too high");
         require(platformFeePercentage + _referralPercentage <= 1000, "Total fees too high");
-        uint256 oldPercentage = referralPercentage;
-        referralPercentage = _referralPercentage;
+        uint256 oldPercentage = referralBetPercentage;
+        referralBetPercentage = _referralPercentage;
         emit ReferralPercentageUpdated(oldPercentage, _referralPercentage);
     }
 

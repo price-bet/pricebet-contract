@@ -29,12 +29,17 @@ abstract contract CommonStorage {
         uint256 claimedRewards; // Total rewards already claimed
     }
 
+    /// @notice Information about a user's bet.
+    struct Bet {
+        uint256 betCounts; // Bet Counts
+        uint256 betValue; // User's bet value
+    }
+
     /**
      * @dev Struct for user statistics.
      */
     struct UserStats {
-        uint256 totalBets; // Total number of bets placed
-        uint256 totalBetAmount; // Total amount bet
+        uint256 totalBetCounts; // Total number of bets placed
         uint256 totalWins; // Total number of wins
         uint256 totalWinAmount; // Total amount won
         uint256 totalLosses; // Total number of losses
@@ -52,9 +57,6 @@ abstract contract CommonStorage {
 
     /// @notice Percentage denominator (10000 = 100%)
     uint256 public constant PERCENTAGE_DENOMINATOR = 10000;
-
-    /// @notice bet referral percentage
-    uint256 public constant BET_REFERRAL_PERCENTAGE = 500; // 5% total bets for  prediction
 
     /// @notice winner referral percentage
     uint256 public constant WINNER_REFERRAL_PERCENTAGE = 500; // 5% pool for  prediction
@@ -74,8 +76,14 @@ abstract contract CommonStorage {
     /// @notice Platform fee percentage
     uint256 public platformFeePercentage;
 
+    /// @notice referral bets percentage
+    uint256 public referralBetPercentage;
+
     /// @notice Total platform fees collected (can be withdrawn by owner)
     uint256 public totalPlatformFees;
+
+    /// @notice Minimum bet amount (in USDT smallest unit).
+    uint256 public minBetAmount;
 
     // --------------------- Common Events ---------------------
 

@@ -30,7 +30,7 @@ contract DeployBothScript is BaseDeployScript {
     /// @notice Fee percentage (basis points) for the odd/even pool
     uint256 public feePercentage;
     /// @notice Referral percentage (basis points) for the odd/even pool
-    uint256 public referralPercentage;
+    uint256 public referralBetPercentage;
 
     /**
      * @notice Reads environment variables and sets up deployment parameters.
@@ -44,7 +44,7 @@ contract DeployBothScript is BaseDeployScript {
         minBetAmountPrice = 1 * 1e6; // 1 USDT for price prediction pool
         minBetAmountOddEven = 5 * 1e6; // 5 USDT for odd/even pool
         feePercentage = vm.envOr("FEE_PERCENTAGE", uint256(500)); // 5.00% default
-        referralPercentage = vm.envOr("REFERRAL_PERCENTAGE", uint256(500)); // 5.00% default
+        referralBetPercentage = vm.envOr("REFERRAL_PERCENTAGE", uint256(500)); // 5.00% default
     }
 
     /**
@@ -62,7 +62,7 @@ contract DeployBothScript is BaseDeployScript {
         console.log("MinBetAmount (Price):", minBetAmountPrice);
         console.log("MinBetAmount (OddEven):", minBetAmountOddEven);
         console.log("Fee Percentage (basis points):", feePercentage);
-        console.log("Referral Percentage (basis points):", referralPercentage);
+        console.log("Referral Percentage (basis points):", referralBetPercentage);
         console.log("------------------------");
 
         vm.startBroadcast(deployerPrivateKey);
@@ -93,7 +93,7 @@ contract DeployBothScript is BaseDeployScript {
         console.log("BitcoinOddEvenBettingPool deployed at:", oddEvenPool);
 
         // Initialize Odd-Even Vault and Pool
-        oePool.initialize(owner, usdtAddress, oddEvenVault, feePercentage, referralPercentage);
+        oePool.initialize(owner, usdtAddress, oddEvenVault, feePercentage, referralBetPercentage, minBetAmountOddEven);
         vOddEven.initialize(usdtAddress, oddEvenPool);
         console.log("OddEven Pool initialized with minBetAmount:", minBetAmountOddEven);
 
@@ -133,8 +133,8 @@ contract DeployBothScript is BaseDeployScript {
                 '    "feePercentage": ',
                 vm.toString(feePercentage),
                 ",\n",
-                '    "referralPercentage": ',
-                vm.toString(referralPercentage),
+                '    "referralBetPercentage": ',
+                vm.toString(referralBetPercentage),
                 ",\n",
                 '    "minBetAmount": ',
                 vm.toString(minBetAmountOddEven),

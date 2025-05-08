@@ -16,17 +16,6 @@ abstract contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
     }
 
     /**
-     * @dev Struct for individual bet information.
-     */
-    struct Bet {
-        address user; // Address of bettor
-        BetType betType; // ODD or EVEN
-        uint256 amount; // Amount bet
-        bool claimed; // Whether reward has been claimed
-        address referrer; // Referrer address, if any
-    }
-
-    /**
      * @dev Struct for round information.
      */
     struct Round {

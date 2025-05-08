@@ -323,7 +323,7 @@
     ],
     "outputs": [
       {
-        "name": "totalBets",
+        "name": "totalBetCounts",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -446,7 +446,7 @@
     ],
     "outputs": [
       {
-        "name": "totalBets",
+        "name": "totalBetCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -639,7 +639,7 @@
   },
   {
     "type": "function",
-    "name": "referralPercentage",
+    "name": "referralBetPercentage",
     "inputs": [],
     "outputs": [
       {

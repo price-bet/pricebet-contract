@@ -3,6 +3,7 @@ pragma solidity ^0.8.20;
 
 import "../storage/BitcoinOddEvenBettingPoolStorage.sol";
 import "./IUserStats.sol";
+import {CommonStorage} from "../storage/CommonStorage.sol";
 
 /**
  * @title IBitcoinOddEvenBettingPool
@@ -46,10 +47,10 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
             uint256 lockTime,
             uint256 resultTime,
             uint256 settleTime,
-            BitcoinOddEvenBettingPoolStorage.RoundStatus state,
+            CommonStorage.RoundStatus state,
             uint256 oddTotal,
             uint256 evenTotal,
-            BitcoinOddEvenBettingPoolStorage.BetType result,
+            uint256 result,
             uint256 bitcoinPrice,
             uint256 digitSum
         );
@@ -60,10 +61,9 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
      * @return startTime Round start timestamp.
      * @return lockTime Betting lock timestamp.
      * @return resultTime Result reveal timestamp.
-     * @return state Current round state.
+     * @return status Current round status.
      * @return oddTotal Total amount bet on odd.
      * @return evenTotal Total amount bet on even.
-     * @return timeRemaining Time in seconds to next phase or 0 if ended.
      */
     function getCurrentRound()
         external
@@ -73,10 +73,9 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
             uint256 startTime,
             uint256 lockTime,
             uint256 resultTime,
-            BitcoinOddEvenBettingPoolStorage.RoundStatus state,
+            uint8 status,
             uint256 oddTotal,
-            uint256 evenTotal,
-            uint256 timeRemaining
+            uint256 evenTotal
         );
 
     /**

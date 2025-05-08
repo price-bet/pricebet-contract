@@ -3,7 +3,7 @@
     "version": "1.0.0",
     "description": "PriceBet Smart Contracts",
     "scripts": {
-        "compile": "forge build",
+        "build": "forge build",
         "test": "forge test",
         "clean": "forge clean",
         "fmt": "forge fmt",

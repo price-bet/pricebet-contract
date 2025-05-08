@@ -18,7 +18,7 @@ contract DeployOddEvenPoolScript is BaseDeployScript {
     /// @notice Platform fee percentage in basis points (100 = 1%)
     uint256 public feePercentage;
     /// @notice Referral reward percentage in basis points (100 = 1%)
-    uint256 public referralPercentage;
+    uint256 public referralBetPercentage;
     /// @notice Address of the deployed pool contract
     address public poolAddress;
 
@@ -30,9 +30,9 @@ contract DeployOddEvenPoolScript is BaseDeployScript {
         super.setUp();
 
         // Read or set default values for pool-specific parameters
-        minBetAmount = vm.envOr("MIN_BET_AMOUNT", uint256(1 * 1e6)); // Default: 1 USDT
+        minBetAmount = vm.envOr("MIN_BET_AMOUNT", uint256(5 * 1e6)); // Default: 1 USDT
         feePercentage = vm.envOr("FEE_PERCENTAGE", uint256(500)); // Default: 5.00%
-        referralPercentage = vm.envOr("REFERRAL_PERCENTAGE", uint256(500)); // Default: 5.00%
+        referralBetPercentage = vm.envOr("REFERRAL_PERCENTAGE", uint256(500)); // Default: 5.00%
         // Read Vault address from environment if provided
         vaultAddress = vm.envOr("VAULT_ADDRESS", address(0));
     }
@@ -76,7 +76,7 @@ contract DeployOddEvenPoolScript is BaseDeployScript {
         console.log("Owner:", owner);
         console.log("Minimum Bet Amount:", minBetAmount);
         console.log("Fee Percentage (basis points):", feePercentage);
-        console.log("Referral Percentage (basis points):", referralPercentage);
+        console.log("Referral Percentage (basis points):", referralBetPercentage);
 
         // Start broadcasting transactions using the deployer's private key
         vm.startBroadcast(deployerPrivateKey);
@@ -93,9 +93,9 @@ contract DeployOddEvenPoolScript is BaseDeployScript {
         console.log("BitcoinOddEvenBettingPool deployed at:", poolAddress);
 
         // Initialize the pool contract with the required parameters
-        pool.initialize(owner, usdtAddress, vault, feePercentage, referralPercentage);
+        pool.initialize(owner, usdtAddress, vault, feePercentage, referralBetPercentage, minBetAmount);
         console.log("Pool initialized with fee:", feePercentage, "basis points");
-        console.log("Pool initialized with referral reward:", referralPercentage, "basis points");
+        console.log("Pool initialized with referral reward:", referralBetPercentage, "basis points");
 
         // Ensure deployer has enough USDT if using mock
         try MockUSDT(usdtAddress).balanceOf(deployer) returns (uint256 balance) {
