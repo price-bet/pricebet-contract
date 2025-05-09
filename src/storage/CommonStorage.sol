@@ -89,6 +89,9 @@ abstract contract CommonStorage {
     /// @notice Emitted when a user claims rewards
     event RewardClaimed(address indexed user, uint256 amount);
 
+    /// @notice Emitted when the platform fee is claimed.
+    event PlatformFeeClaimed(address indexed to, uint256 amount);
+
     /// @notice Emitted when a referral reward is paid
     event ReferralRewardPaid(address indexed referrer, address indexed bettor, uint256 amount);
 
@@ -97,9 +100,6 @@ abstract contract CommonStorage {
 
     /// @notice Emitted when referral percentage is updated
     event ReferralPercentageUpdated(uint256 oldPercentage, uint256 newPercentage);
-
-    /// @notice Emitted when platform fees are withdrawn
-    event PlatformFeesWithdrawn(address indexed to, uint256 amount);
 
     /// @notice Emitted when a new vault is created
     event VaultCreated(address underlyingToken, address vault);

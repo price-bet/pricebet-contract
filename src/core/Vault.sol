@@ -56,7 +56,7 @@ contract Vault is Initializable, VaultStorage, IVault {
     /// @inheritdoc IVault
     function withdraw(address withdrawer, address recipient, uint256 amount) external onlyPoolManager {
         if (amount > withdrawableBetBalances[withdrawer]) {
-            revert Errors.VaultWithdrawalAmountExceeds();
+            revert Errors.VaultUserWithdrawalAmountExceeds();
         }
         if (amount > consumedTvl) {
             revert Errors.VaultTvlLimitExceeded();

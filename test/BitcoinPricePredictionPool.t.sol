@@ -255,7 +255,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         vm.warp(resultTime + 1);
 
         vm.startPrank(owner);
-        pool.setRoundResult(1, resultPrice);
+        pool.submitRoundResult(1, resultPrice);
 
         pool.settleAndDistribute(1);
         vm.stopPrank();
@@ -328,7 +328,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         vm.warp(resultTime + 1);
 
         vm.startPrank(owner);
-        pool.setRoundResult(1, 8797656);
+        pool.submitRoundResult(1, 8797656);
         setRoundAsLastRound(1);
         pool.settleAndDistribute(1);
 

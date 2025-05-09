@@ -36,10 +36,7 @@ abstract contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
     /// @notice Vault contract for all user funds and reward management.
     IVault public oddEvenVault;
 
-    // Pool threshold: 100 USDT (6 decimals for USDT)
-    uint256 public constant POOL_THRESHOLD = 100 * 10 ** 6;
-
-    // Round duration (default 30 minutes)
+    // Round duration (default 5 minutes)
     uint256 public roundDuration;
 
     // Mapping of round information

@@ -244,18 +244,19 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Set the round result (only callable by owner).
+     * @notice Submit the round result (only callable by owner).
      * @param _roundId Round ID.
      * @param _resultPrice Result price (integer multiplied by 100).
      */
-    function setRoundResult(uint256 _roundId, uint256 _resultPrice) external onlyOwner whenNotPaused {
+    function submitRoundResult(uint256 _roundId, uint256 _resultPrice) external onlyOwner whenNotPaused {
         Round storage round = rounds[_roundId];
 
         require(round.status == RoundStatus.BETTING || round.status == RoundStatus.LOCKED, "Invalid round status");
-        require(block.timestamp >= round.resultTime, "Too early to set result");
+        require(block.timestamp >= round.resultTime, "Too early to submit result");
         require(_resultPrice > 0, "Invalid result price");
 
         round.resultPrice = _resultPrice;
+        round.resultTime = block.timestamp;
         round.status = RoundStatus.RESULTED;
 
         address[] memory winners = priceToUsers[_roundId][_resultPrice];
@@ -267,10 +268,6 @@ contract BitcoinPricePredictionPool is
         }
 
         emit RoundResulted(_roundId, _resultPrice, round.hasWinner, round.winnerCount);
-
-        if (_roundId == currentRoundId && block.timestamp >= round.settleTime) {
-            _startNewRound();
-        }
     }
 
     /**
@@ -449,6 +446,9 @@ contract BitcoinPricePredictionPool is
         }
 
         round.status = RoundStatus.SETTLED;
+        if (_roundId == currentRoundId && block.timestamp >= round.settleTime) {
+            _startNewRound();
+        }
     }
 
     /**
@@ -459,20 +459,13 @@ contract BitcoinPricePredictionPool is
      */
     function claimRewards(uint256 amount) external override nonReentrant whenNotPaused {
         require(amount > 0, "Amount must be greater than 0");
-
-        // 确保用户有足够的奖励可以领取
         UserRewards storage rewards = userRewards[msg.sender];
-
         require(rewards.pendingRewards >= amount, "Insufficient pending rewards");
 
-        // 更新用户奖励记录
         rewards.pendingRewards -= amount;
         rewards.claimedRewards += amount;
-
-        // 从金库中提取指定金额给用户
         pricePredictionVault.withdraw(msg.sender, msg.sender, amount);
 
-        // 发出奖励领取事件
         emit RewardClaimed(msg.sender, amount);
     }
 

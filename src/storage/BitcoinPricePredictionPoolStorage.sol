@@ -79,9 +79,6 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
     /// @notice Emitted when the final round is activated.
     event FinalRoundActivated(uint256 indexed roundId, uint256 activationTime);
 
-    /// @notice Emitted when the platform fee is claimed.
-    event PlatformFeeClaimed(address indexed to, uint256 amount);
-
     /// @notice Emitted when the maximum bets per round is changed.
     event MaxBetsPerRoundChanged(uint256 newMax);
 

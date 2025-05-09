@@ -251,7 +251,7 @@ abstract contract CommonPool is
 
         vault.withdraw(to, to, fee);
 
-        emit PlatformFeesWithdrawn(to, fee);
+        emit PlatformFeeClaimed(to, fee);
     }
 
     /**

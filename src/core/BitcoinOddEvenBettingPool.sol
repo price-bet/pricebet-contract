@@ -2,6 +2,7 @@
 pragma solidity ^0.8.20;
 
 import {console} from "forge-std/console.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import "../storage/CommonStorage.sol";
 import "../storage/BitcoinOddEvenBettingPoolStorage.sol";
 import "../interfaces/IBitcoinOddEvenBettingPool.sol";
@@ -71,16 +72,16 @@ contract BitcoinOddEvenBettingPool is
         platformFeePercentage = _platformFeePercentage;
         referralBetPercentage = _referralPercentage;
         minBetAmount = _minBetAmount;
-        roundDuration = 30 minutes; // Default round duration
+        roundDuration = 5 minutes; // Default round duration
 
         // Start the first round
-        _createNewRound();
+        _startNewRound();
     }
 
     /**
      * @dev Internal function to create a new betting round.
      */
-    function _createNewRound() internal {
+    function _startNewRound() internal {
         // Only the owner or the contract itself can start a new round
         if (msg.sender != owner() && msg.sender != address(this)) {
             revert("Not authorized");
@@ -211,10 +212,11 @@ contract BitcoinOddEvenBettingPool is
     /**
      * @notice Submit the result for the current round based on Bitcoin price.
      * @dev This can only be done after the round is locked.
-     * @param bitcoinPrice Bitcoin price at result time
+     * @param _roundId Round ID.
+     * @param _bitcoinPrice Bitcoin price at result time
      */
-    function submitResult(uint256 bitcoinPrice) external onlyAdmin {
-        Round storage round = rounds[currentRoundId];
+    function submitRoundResult(uint256 _roundId, uint256 _bitcoinPrice) external onlyAdmin {
+        Round storage round = rounds[_roundId];
         require(
             round.status == RoundStatus.LOCKED
                 || (round.status == RoundStatus.BETTING && block.timestamp >= round.lockTime),
@@ -224,16 +226,16 @@ contract BitcoinOddEvenBettingPool is
         if (round.status == RoundStatus.BETTING) {
             round.status = RoundStatus.LOCKED;
             round.lockTime = block.timestamp;
-            emit RoundLocked(currentRoundId, block.timestamp);
+            emit RoundLocked(_roundId, block.timestamp);
         }
 
         // Calculate digit sum from Bitcoin price
-        uint256 digitSum = _calculateDigitSum(bitcoinPrice);
+        uint256 digitSum = _calculateDigitSum(_bitcoinPrice);
         // Determine if result is odd or even
         BetType result = digitSum % 2 == 0 ? BetType.ODD : BetType.EVEN;
         round.status = RoundStatus.RESULTED;
         round.result = result;
-        round.bitcoinPrice = bitcoinPrice;
+        round.bitcoinPrice = _bitcoinPrice;
         round.digitSum = digitSum;
         round.resultTime = block.timestamp;
 
@@ -244,7 +246,7 @@ contract BitcoinOddEvenBettingPool is
             round.winnerTotalCounts = round.evenTotalCounts;
         }
 
-        emit ResultSubmitted(currentRoundId, result, bitcoinPrice, digitSum);
+        emit ResultSubmitted(_roundId, result, _bitcoinPrice, digitSum);
     }
 
     /**
@@ -263,21 +265,25 @@ contract BitcoinOddEvenBettingPool is
     /**
      * @notice Settle the current round, distribute rewards, and create a new round.
      * @dev Rewards are credited to users' pendingRewards, not transferred directly.
+     * @param _roundId The round to settle and record rewards for.
      */
-    function settleRound() external onlyAdmin {
-        Round storage round = rounds[currentRoundId];
+    function settleRound(uint256 _roundId) external onlyAdmin {
+        Round storage round = rounds[_roundId];
         require(round.status == RoundStatus.RESULTED, "Round result not submitted");
         require(block.timestamp >= round.settleTime, "Too early to settle round");
 
         round.status = RoundStatus.SETTLED;
-        round.settleTime = block.timestamp;
+        //TODO
+        // round.settleTime = block.timestamp;
 
         // Calculate and distribute rewards
-        _distributeRewards(currentRoundId);
+        _distributeRewards(_roundId);
 
-        emit RoundSettled(currentRoundId, round.oddTotalCounts + round.evenTotalCounts, totalPlatformFees);
-        // Create new round
-        _createNewRound();
+        emit RoundSettled(_roundId, round.oddTotalCounts + round.evenTotalCounts, totalPlatformFees);
+
+        if (_roundId == currentRoundId && block.timestamp >= round.settleTime) {
+            _startNewRound();
+        }
     }
 
     /**
@@ -369,7 +375,7 @@ contract BitcoinOddEvenBettingPool is
         userRewards[msg.sender].claimedRewards += amount;
 
         // Withdraw from oddEvenVault to user
-        oddEvenVault.withdraw(address(usdtToken), msg.sender, amount);
+        oddEvenVault.withdraw(address(this), msg.sender, amount);
 
         emit RewardClaimed(msg.sender, amount);
     }
@@ -379,7 +385,22 @@ contract BitcoinOddEvenBettingPool is
      * @dev Only callable by the contract owner when current round is the last round and has been settled
      * @param to Address that will receive the claimed platform fee
      */
-    function claimPlatformFee(address to) external override onlyOwner nonReentrant {}
+    function claimPlatformFee(address to) external override onlyOwner nonReentrant {
+        require(totalPlatformFees > 0, "No platform fee");
+        // Check if the round has been settled
+        Round storage currentRound = rounds[currentRoundId];
+        require(currentRound.status == RoundStatus.SETTLED, "Round not settled yet");
+        uint256 fee = totalPlatformFees;
+        totalPlatformFees = 0;
+        // Ensure the unlocked amount doesn't exceed available balance
+        uint256 vaultBalance = IERC20(usdtToken).balanceOf(address(oddEvenVault));
+        uint256 safeAmount = Math.min(fee, vaultBalance);
+        if (safeAmount > 0) {
+            oddEvenVault.unlockBet(to, safeAmount);
+            oddEvenVault.withdraw(to, to, safeAmount);
+            emit PlatformFeeClaimed(to, safeAmount);
+        }
+    }
     /**
      * @notice Deploy the oddEvenVault contract.
      * @param token_ The token address to be used by the vault.
@@ -726,18 +747,6 @@ contract BitcoinOddEvenBettingPool is
         require(admins[_admin], "Not an admin");
         admins[_admin] = false;
         emit AdminRemoved(_admin);
-    }
-
-    /**
-     * @notice Withdraw platform fees to the owner via the oddEvenVault.
-     * @param amount Amount to withdraw (0 for all).
-     */
-    function withdrawPlatformFees(uint256 amount) external onlyOwner {
-        uint256 withdrawAmount = amount == 0 ? totalPlatformFees : amount;
-        require(withdrawAmount <= totalPlatformFees, "Insufficient platform fees");
-        totalPlatformFees -= withdrawAmount;
-        oddEvenVault.withdraw(address(usdtToken), owner(), withdrawAmount);
-        emit PlatformFeesWithdrawn(owner(), withdrawAmount);
     }
 
     /**

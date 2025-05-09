@@ -15,7 +15,7 @@ contract SetRoundResultScript is Script {
         BitcoinPricePredictionPool pool = BitcoinPricePredictionPool(poolAddress);
 
         vm.startBroadcast(deployerPrivateKey);
-        pool.setRoundResult(roundId, resultPrice);
+        pool.submitRoundResult(roundId, resultPrice);
         vm.stopBroadcast();
 
         console.log("Round result set for round:", roundId);
