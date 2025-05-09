@@ -315,6 +315,9 @@ contract BitcoinOddEvenBettingPool is
                             userRewards[users[i]].pendingRewards += reward;
                             userRewards[users[i]].winnerReward += reward;
                             userStats[users[i]].totalWins += 1;
+
+                            // unlock vault
+                            oddEvenVault.unlockBet(users[i], reward);
                         }
                     } else {
                         userStats[users[i]].totalLosses += 1;
@@ -335,14 +338,20 @@ contract BitcoinOddEvenBettingPool is
                 uint256 refReward = (userTotalBet * minBetAmount * referralBetPercentage) / PERCENTAGE_DENOMINATOR;
                 userRewards[referrer].referralBetReward += refReward;
                 userRewards[referrer].pendingRewards += refReward;
+                //TODO
                 totalReferralReward += refReward;
+                // unlock vault
+                oddEvenVault.unlockBet(referrer, refReward);
             }
         }
         // 4. The remaining pool is collected as platform service fee
         uint256 platformFee = totalPool - winnerReward - totalReferralReward;
-        totalPlatformFees += platformFee;
-
-        console.log("totalPool %s totalPlatformFees %s", totalPool, totalPlatformFees);
+        if (platformFee > 0) {
+            // unlock vault
+            oddEvenVault.unlockBet(owner(), platformFee);
+            totalPlatformFees += platformFee;
+            console.log("totalPool %s totalPlatformFees %s", totalPool, totalPlatformFees);
+        }
     }
 
     /**

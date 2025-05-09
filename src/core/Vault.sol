@@ -92,6 +92,18 @@ contract Vault is Initializable, VaultStorage, IVault {
     }
 
     /// @inheritdoc IVault
+    /// @notice Consume a user's bet amount, making it not withdrawable
+    /// @param user The address of the user.
+    /// @param amount The amount to consume.
+    function consumeBet(address user, uint256 amount) external onlyPoolManager {
+        require(totalDepositedBetAmount[user] >= amount, "Insufficient locked bet");
+        totalDepositedBetAmount[user] -= amount;
+        consumedTvl -= amount;
+        emit ConsumedTvlChanged(consumedTvl);
+        emit BetConsumed(user, amount);
+    }
+
+    /// @inheritdoc IVault
     function getConsumedTvl() external view returns (uint256) {
         return consumedTvl;
     }

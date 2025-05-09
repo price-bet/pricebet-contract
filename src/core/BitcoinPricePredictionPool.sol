@@ -429,6 +429,7 @@ contract BitcoinPricePredictionPool is
         uint256 distributed = winnerTotalReward + totalWinnerRefReward + totalReferralRewards;
         if (pool > distributed) {
             uint256 fee = pool - distributed;
+            pricePredictionVault.unlockBet(owner(), fee);
             totalPlatformFees += fee;
         }
         // Update losses for non-winners
