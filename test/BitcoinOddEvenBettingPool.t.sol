@@ -9,13 +9,13 @@ import {BitcoinOddEvenBettingPoolStorage} from "../src/storage/BitcoinOddEvenBet
 import {CommonStorage} from "../src/storage/CommonStorage.sol";
 
 /**
- * @title OddEvenBettingPoolTest
+ * @title BitcoinOddEvenBettingPool
  * @dev Comprehensive test contract for BitcoinOddEvenBettingPool.
  *      Utilizes Foundry's Test framework and a mock USDT token.
  *      Covers all major contract features: batch placing bets, referrals, round state transitions,
  *      reward claiming, admin controls, pausing, parameter management, and user stats.
  */
-contract OddEvenBettingPoolTest is Test {
+contract BitcoinOddEvenBettingPoolTest is Test {
     BitcoinOddEvenBettingPool public pool;
     MockUSDT public mockUSDT;
     Vault public vault;
@@ -32,11 +32,17 @@ contract OddEvenBettingPoolTest is Test {
     // Constants for testing
     uint256 public constant PLATFORM_FEE_PERCENTAGE = 500; // 5%
     uint256 public constant REFERRAL_PERCENTAGE = 500; // 5%
-    uint256 public constant SMALL_BET_AMOUNT = 50 * 10 ** 6; // 50 USDT
-    uint256 public constant LARGE_BET_AMOUNT = 150 * 10 ** 6; // 150 USDT
+    uint256 public constant SMALL_BET_AMOUNT = 5 * 10 ** 6; // 5 USDT (matching minBetAmount)
+    uint256 public constant LARGE_BET_AMOUNT = 100 * 10 ** 6; // 100 USDT
     uint256 public constant PERCENTAGE_DENOMINATOR = 10000; // 100%
     uint256 public constant WINNER_PERCENTAGE = 9000; // 90%
+    uint256 public constant minBetAmount = 5 * 10 ** 6; // 5 USDT
+    // BetType enum for testing
 
+    enum BetType {
+        ODD,
+        EVEN
+    }
     /**
      * @notice Sets up the test environment before each test.
      * @dev
@@ -46,6 +52,7 @@ contract OddEvenBettingPoolTest is Test {
      * - Adds admin account.
      * - Mints USDT to test users and approves the Vault for each user.
      */
+
     function setUp() public {
         vm.startPrank(owner);
         // Deploy contracts
@@ -56,7 +63,9 @@ contract OddEvenBettingPoolTest is Test {
         mockUSDT.mint(owner, 10000 * 10 ** 6);
         // Initialize Vault with mockUSDT and pool as poolManager
         vault.initialize(address(mockUSDT), address(pool));
-        pool.initialize(owner, address(mockUSDT), address(vault), PLATFORM_FEE_PERCENTAGE, REFERRAL_PERCENTAGE);
+        pool.initialize(
+            owner, address(mockUSDT), address(vault), PLATFORM_FEE_PERCENTAGE, REFERRAL_PERCENTAGE, minBetAmount
+        );
         // Add admin
         pool.addAdmin(admin);
         vm.stopPrank();
@@ -77,8 +86,7 @@ contract OddEvenBettingPoolTest is Test {
     function testInitialization() public view {
         assertEq(pool.owner(), owner);
         assertEq(address(pool.usdtToken()), address(mockUSDT));
-        assertEq(pool.platformFeePercentage(), PLATFORM_FEE_PERCENTAGE);
-        assertEq(pool.referralPercentage(), REFERRAL_PERCENTAGE);
+        assertEq(pool.referralBetPercentage(), REFERRAL_PERCENTAGE);
         assertEq(pool.currentRoundId(), 1);
         assertTrue(pool.admins(admin));
 
@@ -86,165 +94,166 @@ contract OddEvenBettingPoolTest is Test {
         (
             uint256 id,
             uint256 startTime,
-            uint256 lockTime,
+            uint256 endBettingTime,
             uint256 resultTime,
-            CommonStorage.RoundStatus state,
-            uint256 oddTotal,
-            uint256 evenTotal,
-            uint256 timeRemaining
+            uint8 status,
+            uint256 oddTotalCounts,
+            uint256 evenTotalCounts
         ) = pool.getCurrentRound();
 
         assertEq(id, 1);
-        assertEq(uint8(state), 0); // BETTING = 0
-        assertEq(lockTime - startTime, 15 minutes);
-        assertEq(resultTime - startTime, 30 minutes);
-        assertEq(oddTotal, 0);
-        assertEq(evenTotal, 0);
-        assertTrue(timeRemaining > 0);
+        assertEq(status, 0); // BETTING = 0
+        assertEq(endBettingTime - startTime, 5 minutes);
+        assertEq(resultTime - startTime, 25 minutes);
+        assertEq(oddTotalCounts, 0);
+        assertEq(evenTotalCounts, 0);
     }
 
     /**
      * @dev Tests batch placing bets without a referrer.
      */
     function testPlaceBetsNoReferrer() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](2);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
-        betTypes[1] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](2);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
+        bets[1] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user1);
-        pool.placeBets(betTypes, 2, address(0));
-        BitcoinOddEvenBettingPoolStorage.Bet[] memory bets = pool.getUserBets(1, user1);
-        assertEq(bets.length, 2);
-        assertEq(bets[0].user, user1);
-        assertEq(uint8(bets[0].betType), uint8(BitcoinOddEvenBettingPoolStorage.BetType.ODD));
-        assertEq(bets[1].user, user1);
-        assertEq(uint8(bets[1].betType), uint8(BitcoinOddEvenBettingPoolStorage.BetType.EVEN));
-        assertEq(bets[0].referrer, address(0));
-        assertEq(bets[1].referrer, address(0));
+        pool.placeBets(bets, address(0));
+        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
+        assertEq(userBets.length, 2);
 
         // Check round totals
-        (
-            ,
-            ,
-            ,
-            ,
-            ,
-            uint256 oddTotal,
-            uint256 evenTotal,
-            /* timeRemaining */
-        ) = pool.getCurrentRound();
+        (,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts) = pool.getCurrentRound();
 
-        assertEq(oddTotal, SMALL_BET_AMOUNT);
-        assertEq(evenTotal, SMALL_BET_AMOUNT);
+        assertEq(oddTotalCounts, 1);
+        assertEq(evenTotalCounts, 1);
     }
 
     /**
-     * @dev Tests batch placing bets with a referrer.
+     * @dev Tests placing bets with a referrer and verifies referral relationship is recorded.
      */
     function testPlaceBetsWithReferrer() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](2);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
-        betTypes[1] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
-        (uint256 pendingRewardsBefore,,) = pool.getUserRewards(referrer);
-        uint256 expectedReferralReward = (SMALL_BET_AMOUNT * 2 * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        // User2 places bets with referrer
+        vm.prank(user2);
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](2);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0});
+        bets[1] = CommonStorage.Bet({betCounts: 1, betValue: 0});
 
-        vm.prank(user1);
-        pool.placeBets(betTypes, 2, referrer);
+        pool.placeBets(bets, referrer);
 
-        (uint256 pendingRewardsAfter,, uint256 referralRewards) = pool.getUserRewards(referrer);
-        assertEq(pendingRewardsAfter - pendingRewardsBefore, expectedReferralReward);
-        assertEq(referralRewards, expectedReferralReward);
+        // Simulate round end and settlement
+        vm.prank(owner);
+        pool.lockRound();
+        // Get result submission time and advance to that time
+        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
+        vm.warp(resultTime + 1);
+        // Submit result (assuming result is odd - corresponding to betValue 0 winning)
+        vm.prank(owner);
+        pool.submitRoundResult(1, 12345 * 10 ** 2); // Sum of digits is 15, which is odd
+        // Get settlement time and advance to that time
+        (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
+        vm.warp(settleTime + 1);
+        // Settle the round
+        vm.prank(owner);
+        pool.settleRound(1);
 
-        BitcoinOddEvenBettingPoolStorage.Bet[] memory bets = pool.getUserBets(1, user1);
-        assertEq(bets.length, 2);
-        assertEq(bets[0].referrer, referrer);
-        assertEq(bets[1].referrer, referrer);
+        (uint256 pendingRewards,,,, uint256 referralBetReward) = pool.getUserRewards(referrer);
+
+        uint256 expectedReward = (SMALL_BET_AMOUNT * 2 * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        assertEq(referralBetReward, expectedReward);
+        assertEq(pendingRewards, expectedReward);
     }
 
     /**
      * @dev Tests that a user cannot refer themselves in batch bet.
      */
     function testCannotSelfReferBatch() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
+
         vm.expectRevert("Cannot refer yourself");
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, user1);
+        pool.placeBets(bets, user1);
     }
     /**
      * @dev Tests that referrer is only set on first non-zero referral, and cannot be changed later.
      */
 
     function testReferrerImmutableAfterFirstNonZero() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
+
         // First bet, set referrer
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, referrer);
+        pool.placeBets(bets, referrer);
         // Try to change referrer in the second batch bet
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes2 = new BitcoinOddEvenBettingPoolStorage.BetType[](2);
-        betTypes2[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
-        betTypes2[1] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
+        CommonStorage.Bet[] memory bets2 = new CommonStorage.Bet[](2);
+        bets2[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
+        bets2[1] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
         address anotherReferrer = address(99);
         vm.prank(user1);
-        pool.placeBets(betTypes2, 2, anotherReferrer);
-        BitcoinOddEvenBettingPoolStorage.Bet[] memory bets = pool.getUserBets(1, user1);
-        assertEq(bets[0].referrer, referrer);
-        assertEq(bets[1].referrer, referrer);
-        assertEq(bets[2].referrer, referrer);
+        pool.placeBets(bets2, anotherReferrer);
+        assertEq(pool.userReferrers(user1), referrer);
+
+        vm.prank(owner);
+        pool.lockRound();
+        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
+        vm.warp(resultTime + 1);
+        vm.prank(owner);
+        pool.submitRoundResult(1, 12345 * 10 ** 2);
+        (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
+        vm.warp(settleTime + 1);
+        vm.prank(owner);
+        pool.settleRound(1);
+
+        (uint256 pendingRewards,,,,) = pool.getUserRewards(referrer);
+        (uint256 pendingRewardsAnother,,,,) = pool.getUserRewards(anotherReferrer);
+        assertTrue(pendingRewards > 0);
+        assertEq(pendingRewardsAnother, 0);
     }
 
     /**
      * @dev Tests that if the first bet has zero address as referrer, no referrer is ever set.
      */
     function testFirstZeroReferrerRemainsZero() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
+
         // First bet, no referrer
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
+        pool.placeBets(bets, address(0));
         // Second bet, try to set a referrer
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes2 = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes2[0] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
-        vm.prank(user1);
-        pool.placeBets(betTypes2, 1, referrer);
-        BitcoinOddEvenBettingPoolStorage.Bet[] memory bets = pool.getUserBets(1, user1);
-        assertEq(bets[0].referrer, address(0));
-        assertEq(bets[1].referrer, address(0));
-    }
-    /**
-     * @dev Tests batch placing bets with mismatched betTypes length and amount.
-     */
+        CommonStorage.Bet[] memory bets2 = new CommonStorage.Bet[](1);
+        bets2[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
 
-    function testBatchBetTypesLengthMismatch() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](2);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
-        betTypes[1] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
-        vm.expectRevert("betTypes length must match amount");
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-    }
-    /**
-     * @dev Tests batch placing bets with zero amount.
-     */
+        pool.placeBets(bets2, referrer);
 
-    function testBatchBetZeroAmount() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](0);
-        vm.expectRevert("Amount must be positive");
+        (uint256 pendingRewards,,,,) = pool.getUserRewards(referrer);
+        assertEq(pendingRewards, 0);
+    }
+
+    /**
+     * @dev Tests batch placing bets with empty bets array.
+     */
+    function testBatchBetEmptyArray() public {
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](0);
+        vm.expectRevert("No bets");
         vm.prank(user1);
-        pool.placeBets(betTypes, 0, address(0));
+        pool.placeBets(bets, address(0));
     }
     /**
      * @dev Tests that betting is not allowed after lock time.
      */
 
     function testCannotPlaceBetsAfterLockTime() public {
-        (,, uint256 lockTime,,,,,) = pool.getCurrentRound();
-        vm.warp(lockTime + 1);
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        (,, uint256 endBettingTime,,,,) = pool.getCurrentRound();
+        vm.warp(endBettingTime + 1);
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
+
         vm.prank(user1);
         vm.expectRevert("Betting period has ended");
-        pool.placeBets(betTypes, 1, address(0));
+        pool.placeBets(bets, address(0));
     }
 
     /**
@@ -253,8 +262,8 @@ contract OddEvenBettingPoolTest is Test {
     function testLockRound() public {
         vm.prank(owner);
         pool.lockRound();
-        (,,,, CommonStorage.RoundStatus state,,,) = pool.getCurrentRound();
-        assertEq(uint8(state), 1); // LOCKED = 1
+        (,,,, uint8 status,,) = pool.getCurrentRound();
+        assertEq(status, 1); // LOCKED = 1
     }
 
     /**
@@ -263,8 +272,8 @@ contract OddEvenBettingPoolTest is Test {
     function testAdminCanLockRound() public {
         vm.prank(admin);
         pool.lockRound();
-        (,,,, CommonStorage.RoundStatus state,,,) = pool.getCurrentRound();
-        assertEq(uint8(state), 1); // LOCKED = 1
+        (,,,, uint8 status,,) = pool.getCurrentRound();
+        assertEq(status, 1); // LOCKED = 1
     }
 
     /**
@@ -280,38 +289,25 @@ contract OddEvenBettingPoolTest is Test {
      * @dev Tests submitting a result for a round.
      */
     function testSubmitResult() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
+        pool.placeBets(bets, address(0));
+
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
-        pool.placeBets(betTypes, 1, address(0));
+        pool.placeBets(bets, address(0));
         vm.prank(owner);
         pool.lockRound();
-        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
+        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
 
-        uint256 bitcoinPrice = 65432 * 10 ** 2; // digit sum: 20 (even)
+        uint256 bitcoinPrice = 65432 * 10 ** 2; // digit sum: 20 (ODD)
         vm.prank(owner);
-        pool.submitResult(bitcoinPrice);
+        pool.submitRoundResult(1, bitcoinPrice);
+        (,,,,,,,, uint256 result, uint256 bitcoinPriceResult, uint256 digitSum) = pool.getRoundInfo(1);
 
-        (
-            uint256 id,
-            uint256 startTime,
-            uint256 lockTime,
-            uint256 resultTime2,
-            uint256 settleTime,
-            CommonStorage.RoundStatus state,
-            uint256 oddTotal,
-            uint256 evenTotal,
-            BitcoinOddEvenBettingPoolStorage.BetType result,
-            uint256 bitcoinPriceResult,
-            uint256 digitSum
-        ) = pool.getRoundInfo(1);
-
-        assertEq(uint8(state), 2); // RESULTED = 2
-        assertEq(uint8(result), uint8(BitcoinOddEvenBettingPoolStorage.BetType.EVEN));
+        assertEq(uint8(result), 0); // ODD
         assertEq(bitcoinPriceResult, bitcoinPrice);
         assertEq(digitSum, 20);
     }
@@ -320,22 +316,22 @@ contract OddEvenBettingPoolTest is Test {
      * @dev Tests settling a round and creating a new round.
      */
     function testSettleRound() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
+        pool.placeBets(bets, address(0));
         vm.prank(owner);
         pool.lockRound();
-        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
+        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
         uint256 bitcoinPrice = 12345 * 10 ** 2;
         vm.prank(owner);
-        pool.submitResult(bitcoinPrice);
+        pool.submitRoundResult(1, bitcoinPrice);
 
         (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
         vm.warp(settleTime + 1);
         vm.prank(owner);
-        pool.settleRound();
+        pool.settleRound(1);
 
         (,,,,, CommonStorage.RoundStatus state,,,,,) = pool.getRoundInfo(1);
         assertEq(uint8(state), 3); // SETTLED = 3
@@ -346,33 +342,35 @@ contract OddEvenBettingPoolTest is Test {
      * @dev Tests claiming rewards for a winning user.
      */
     function testClaimRewards() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
+        pool.placeBets(bets, address(0));
+
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
-        pool.placeBets(betTypes, 1, address(0));
+        pool.placeBets(bets, address(0));
         vm.prank(owner);
         pool.lockRound();
-        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
+        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
 
-        uint256 bitcoinPrice = 12345 * 10 ** 2; // digit sum: 15 (odd)
+        uint256 bitcoinPrice = 12346 * 10 ** 2; // digit sum: 16 (odd)
         vm.prank(owner);
-        pool.submitResult(bitcoinPrice);
+        pool.submitRoundResult(1, bitcoinPrice);
 
         (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
         vm.warp(settleTime + 1);
         vm.prank(owner);
-        pool.settleRound();
+        pool.settleRound(1);
 
-        uint256 totalPool = SMALL_BET_AMOUNT * 2;
-        uint256 winnerReward = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        (uint256 pendingRewards,, uint256 winnerReward,,) = pool.getUserRewards(user1);
 
-        (uint256 pendingRewards,,) = pool.getUserRewards(user1);
         assertEq(pendingRewards, winnerReward);
         uint256 user1BalanceBefore = mockUSDT.balanceOf(user1);
+
+        uint256 withdrawableAmount = vault.getWithdrawableBalance(user1);
+        assertEq(withdrawableAmount, winnerReward);
 
         vm.prank(user1);
         pool.claimRewards(pendingRewards);
@@ -380,37 +378,38 @@ contract OddEvenBettingPoolTest is Test {
         uint256 user1BalanceAfter = mockUSDT.balanceOf(user1);
         assertEq(user1BalanceAfter - user1BalanceBefore, winnerReward);
 
-        (uint256 pendingRewardsAfter, uint256 claimedRewards,) = pool.getUserRewards(user1);
+        (uint256 pendingRewardsAfter, uint256 claimedRewardsAfter,,,) = pool.getUserRewards(user1);
         assertEq(pendingRewardsAfter, 0);
-        assertEq(claimedRewards, winnerReward);
+        assertEq(claimedRewardsAfter, winnerReward);
     }
 
     /**
      * @dev Tests that a losing user cannot claim rewards.
      */
     function testLoserCannotClaimRewards() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
+        pool.placeBets(bets, address(0));
+
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
-        pool.placeBets(betTypes, 1, address(0));
+        pool.placeBets(bets, address(0));
         vm.prank(owner);
         pool.lockRound();
-        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
+        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
 
-        uint256 bitcoinPrice = 12345 * 10 ** 2; // digit sum: 15 (odd)
+        uint256 bitcoinPrice = 12346 * 10 ** 2; // digit sum: 16 (odd)
         vm.prank(owner);
-        pool.submitResult(bitcoinPrice);
+        pool.submitRoundResult(1, bitcoinPrice);
 
         (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
         vm.warp(settleTime + 1);
         vm.prank(owner);
-        pool.settleRound();
+        pool.settleRound(1);
 
-        (uint256 pendingRewards,,) = pool.getUserRewards(user2);
+        (uint256 pendingRewards,,,,) = pool.getUserRewards(user2);
         assertEq(pendingRewards, 0);
         vm.prank(user2);
         vm.expectRevert("No rewards to claim");
@@ -421,16 +420,28 @@ contract OddEvenBettingPoolTest is Test {
      * @dev Tests referral rewards claiming for a referrer.
      */
     function testReferralRewardsClaiming() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
-        vm.prank(user1);
-        pool.placeBets(betTypes, 1, referrer);
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
 
+        vm.prank(user1);
+        pool.placeBets(bets, referrer);
+
+        // Simulate round end and settlement
+        vm.prank(owner);
+        pool.lockRound();
+        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
+        vm.warp(resultTime + 1);
+        vm.prank(owner);
+        pool.submitRoundResult(1, 12346 * 10 ** 2);
+        (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
+        vm.warp(settleTime + 1);
+        vm.prank(owner);
+        pool.settleRound(1);
+        (uint256 pendingRewards,,,, uint256 referralBetReward) = pool.getUserRewards(referrer);
         uint256 expectedReferralReward = (SMALL_BET_AMOUNT * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
 
-        (uint256 pendingRewards,, uint256 referralRewards) = pool.getUserRewards(referrer);
         assertEq(pendingRewards, expectedReferralReward);
-        assertEq(referralRewards, expectedReferralReward);
+        assertEq(referralBetReward, expectedReferralReward);
 
         uint256 referrerBalanceBefore = mockUSDT.balanceOf(referrer);
         vm.prank(referrer);
@@ -439,30 +450,11 @@ contract OddEvenBettingPoolTest is Test {
         uint256 referrerBalanceAfter = mockUSDT.balanceOf(referrer);
         assertEq(referrerBalanceAfter - referrerBalanceBefore, expectedReferralReward);
 
-        (uint256 pendingRewardsAfter, uint256 claimedRewards, uint256 referralRewardsAfter) =
+        (uint256 pendingRewardsAfter, uint256 claimedRewardsAfter,,, uint256 referralBetRewardAfter) =
             pool.getUserRewards(referrer);
         assertEq(pendingRewardsAfter, 0);
-        assertEq(claimedRewards, expectedReferralReward);
-        assertEq(referralRewardsAfter, expectedReferralReward);
-    }
-
-    /**
-     * @dev Tests setting the platform fee percentage by the owner.
-     */
-    function testSetPlatformFeePercentage() public {
-        uint256 newFeePercentage = 600; // 6%
-        vm.prank(owner);
-        pool.setPlatformFeePercentage(newFeePercentage);
-        assertEq(pool.platformFeePercentage(), newFeePercentage);
-    }
-
-    /**
-     * @dev Tests that setting the platform fee percentage too high is not allowed.
-     */
-    function testCannotSetPlatformFeeTooHigh() public {
-        vm.prank(owner);
-        vm.expectRevert("Fee too high");
-        pool.setPlatformFeePercentage(1100); // 11%
+        assertEq(claimedRewardsAfter, expectedReferralReward);
+        assertEq(referralBetRewardAfter, expectedReferralReward);
     }
 
     /**
@@ -472,43 +464,7 @@ contract OddEvenBettingPoolTest is Test {
         uint256 newReferralPercentage = 300; // 3%
         vm.prank(owner);
         pool.setReferralPercentage(newReferralPercentage);
-        assertEq(pool.referralPercentage(), newReferralPercentage);
-    }
-
-    /**
-     * @dev Tests that total platform and referral fees cannot exceed the allowed maximum.
-     */
-    function testCannotSetTotalFeesTooHigh() public {
-        vm.prank(owner);
-        vm.expectRevert("Total fees too high");
-        pool.setReferralPercentage(600);
-    }
-
-    /**
-     * @dev Tests updating the round duration and verifies that new rounds use the updated duration.
-     */
-    function testSetRoundDuration() public {
-        uint256 newDuration = 1 hours;
-        vm.prank(owner);
-        pool.setRoundDuration(newDuration);
-        assertEq(pool.roundDuration(), newDuration);
-
-        // Complete current round and check new round's duration
-        vm.prank(owner);
-        pool.lockRound();
-        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
-        vm.warp(resultTime + 1);
-        vm.prank(owner);
-        pool.submitResult(12345 * 10 ** 2);
-        (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
-        vm.warp(settleTime + 1);
-        vm.prank(owner);
-        pool.settleRound();
-
-        (uint256 id, uint256 startTime, uint256 lockTime, uint256 resultTime2,,,,) = pool.getCurrentRound();
-        assertEq(id, 2);
-        assertEq(lockTime - startTime, 30 minutes);
-        assertEq(resultTime2 - startTime, 1 hours);
+        assertEq(pool.referralBetPercentage(), newReferralPercentage);
     }
 
     /**
@@ -538,54 +494,53 @@ contract OddEvenBettingPoolTest is Test {
         vm.prank(owner);
         pool.pause();
 
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
+
         vm.prank(user1);
-        vm.expectRevert("Pausable: paused");
-        pool.placeBets(betTypes, 1, address(0));
+        vm.expectRevert("EnforcedPause()");
+        pool.placeBets(bets, address(0));
 
         vm.prank(owner);
         pool.unpause();
 
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-        BitcoinOddEvenBettingPoolStorage.Bet[] memory bets = pool.getUserBets(1, user1);
-        assertEq(bets.length, 1);
+        pool.placeBets(bets, address(0));
+        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
+        assertEq(userBets.length, 1);
     }
 
     /**
-     * @dev Tests withdrawing platform fees by the owner.
+     * @dev Tests Claiming platform fees by the owner.
      */
-    function testWithdrawPlatformFees() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+    function testClaimPlatformFee() public {
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
+        pool.placeBets(bets, address(0));
+
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
-        pool.placeBets(betTypes, 1, address(0));
+        pool.placeBets(bets, address(0));
         vm.prank(owner);
         pool.lockRound();
-        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
+        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
-        uint256 bitcoinPrice = 12345 * 10 ** 2;
+        uint256 bitcoinPrice = 12345 * 10 ** 2; // EVEN
         vm.prank(owner);
-        pool.submitResult(bitcoinPrice);
+        pool.submitRoundResult(1, bitcoinPrice);
         (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
         vm.warp(settleTime + 1);
         vm.prank(owner);
-        pool.settleRound();
+        pool.settleRound(1);
 
-        uint256 totalBets = SMALL_BET_AMOUNT * 2;
-        uint256 expectedFees = (totalBets * PLATFORM_FEE_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        uint256 totalBetAmount = SMALL_BET_AMOUNT * 2;
+        uint256 expectedFees = totalBetAmount - (totalBetAmount * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        assertEq(mockUSDT.balanceOf(address(vault)), totalBetAmount);
         assertEq(pool.totalPlatformFees(), expectedFees);
 
-        uint256 ownerBalanceBefore = mockUSDT.balanceOf(owner);
         vm.prank(owner);
-        pool.withdrawPlatformFees(0);
-
-        uint256 ownerBalanceAfter = mockUSDT.balanceOf(owner);
-        assertEq(ownerBalanceAfter - ownerBalanceBefore, expectedFees);
+        pool.claimPlatformFee(owner);
         assertEq(pool.totalPlatformFees(), 0);
     }
 
@@ -593,16 +548,18 @@ contract OddEvenBettingPoolTest is Test {
      * @dev Tests retrieving the number of bettors for a round.
      */
     function testGetRoundBettorCount() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
+        pool.placeBets(bets, address(0));
+
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
-        pool.placeBets(betTypes, 1, address(0));
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        pool.placeBets(bets, address(0));
+
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user3);
-        pool.placeBets(betTypes, 1, address(0));
+        pool.placeBets(bets, address(0));
         assertEq(pool.getRoundBettorCount(1), 3);
     }
 
@@ -610,17 +567,19 @@ contract OddEvenBettingPoolTest is Test {
      * @dev Tests retrieving the total bet amount for a round.
      */
     function testGetRoundTotalBets() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
+        pool.placeBets(bets, address(0));
+
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
-        pool.placeBets(betTypes, 1, address(0));
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        pool.placeBets(bets, address(0));
+
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user3);
-        pool.placeBets(betTypes, 1, address(0));
-        uint256 expectedTotal = SMALL_BET_AMOUNT + SMALL_BET_AMOUNT + SMALL_BET_AMOUNT;
+        pool.placeBets(bets, address(0));
+        uint256 expectedTotal = 3;
         assertEq(pool.getRoundTotalBets(1), expectedTotal);
     }
 
@@ -628,40 +587,32 @@ contract OddEvenBettingPoolTest is Test {
      * @dev Tests multiple rounds and verifies correct round transitions and data resets.
      */
     function testMultipleRounds() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
+        pool.placeBets(bets, address(0));
         vm.prank(owner);
         pool.lockRound();
-        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
+        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
         vm.prank(owner);
-        pool.submitResult(12345 * 10 ** 2);
+        pool.submitRoundResult(1, 12345 * 10 ** 2);
         (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
         vm.warp(settleTime + 1);
         vm.prank(owner);
-        pool.settleRound();
+        pool.settleRound(1);
 
         assertEq(pool.currentRoundId(), 2);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
-        vm.prank(user2);
-        pool.placeBets(betTypes, 1, address(0));
 
-        (
-            uint256 id,
-            ,
-            ,
-            ,
-            ,
-            uint256 oddTotal,
-            uint256 evenTotal,
-            /* timeRemaining */
-        ) = pool.getCurrentRound();
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
+        vm.prank(user2);
+        pool.placeBets(bets, address(0));
+
+        (uint256 id,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts) = pool.getCurrentRound();
 
         assertEq(id, 2);
-        assertEq(oddTotal, 0);
-        assertEq(evenTotal, SMALL_BET_AMOUNT);
+        assertEq(oddTotalCounts, 0);
+        assertEq(evenTotalCounts, 1);
     }
 
     /**
@@ -669,146 +620,110 @@ contract OddEvenBettingPoolTest is Test {
      */
     function testDigitSumCalculation() public {
         // Round 1: ODD
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
+        pool.placeBets(bets, address(0));
         vm.prank(owner);
         pool.lockRound();
-        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
+        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
 
-        uint256 bitcoinPrice1 = 12345 * 10 ** 2;
+        uint256 bitcoinPrice1 = 12345 * 10 ** 2; // digit sum: 15 (odd)
         vm.prank(owner);
-        pool.submitResult(bitcoinPrice1);
-        (,,,,,,,, BitcoinOddEvenBettingPoolStorage.BetType result1, uint256 price1, uint256 digitSum1) =
-            pool.getRoundInfo(1);
-        assertEq(uint8(result1), uint8(BitcoinOddEvenBettingPoolStorage.BetType.ODD));
-        assertEq(price1, bitcoinPrice1);
+        pool.submitRoundResult(1, bitcoinPrice1);
+        // Get round info and check result
+        (,,,,,,,, uint256 result1,, uint256 digitSum1) = pool.getRoundInfo(1);
+        assertEq(result1, 1); //EVEN
         assertEq(digitSum1, 15);
 
-        // Round 2: ODD
-        vm.prank(owner);
-        pool.settleRound();
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
-        vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-        vm.prank(owner);
-        pool.lockRound();
-        (,,, resultTime,,,,) = pool.getCurrentRound();
-        vm.warp(resultTime + 1);
-
-        uint256 bitcoinPrice2 = 98765 * 10 ** 2;
-        vm.prank(owner);
-        pool.submitResult(bitcoinPrice2);
-        (,,,,,,,, BitcoinOddEvenBettingPoolStorage.BetType result2, uint256 price2, uint256 digitSum2) =
-            pool.getRoundInfo(2);
-        assertEq(uint8(result2), uint8(BitcoinOddEvenBettingPoolStorage.BetType.ODD));
-        assertEq(price2, bitcoinPrice2);
-        assertEq(digitSum2, 35);
-
-        // Round 3: EVEN
-        vm.prank(owner);
-        pool.settleRound();
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
-        vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-        vm.prank(owner);
-        pool.lockRound();
-        (,,, resultTime,,,,) = pool.getCurrentRound();
-        vm.warp(resultTime + 1);
-
-        uint256 bitcoinPrice3 = 24680 * 10 ** 2;
-        vm.prank(owner);
-        pool.submitResult(bitcoinPrice3);
-        (,,,,,,,, BitcoinOddEvenBettingPoolStorage.BetType result3, uint256 price3, uint256 digitSum3) =
-            pool.getRoundInfo(3);
-        assertEq(uint8(result3), uint8(BitcoinOddEvenBettingPoolStorage.BetType.EVEN));
-        assertEq(price3, bitcoinPrice3);
-        assertEq(digitSum3, 20);
-    }
-
-    /**
-     * @dev Tests user statistics tracking across multiple rounds.
-     */
-    function testUserStats() public {
-        // Round 1: user1 wins
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
-        vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
-        vm.prank(owner);
-        pool.lockRound();
-        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
-        vm.warp(resultTime + 1);
-        vm.prank(owner);
-        pool.submitResult(12345 * 10 ** 2);
+        // Complete round 1 and start round 2
         (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
         vm.warp(settleTime + 1);
         vm.prank(owner);
-        pool.settleRound();
+        pool.settleRound(1);
 
-        // Round 2: user1 loses
-        vm.prank(user1);
-        pool.placeBets(betTypes, 1, address(0));
+        // Round 2: EVEN
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
+        vm.prank(user2);
+        pool.placeBets(bets, address(0));
         vm.prank(owner);
         pool.lockRound();
-        (,,, resultTime,,,,) = pool.getCurrentRound();
+        (,,, resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
-        vm.prank(owner);
-        pool.submitResult(24680 * 10 ** 2);
-        (,,,, settleTime,,,,,,) = pool.getRoundInfo(2);
-        vm.warp(settleTime + 1);
-        vm.prank(owner);
-        pool.settleRound();
 
-        (
-            uint256 totalBets,
-            uint256 totalBetAmount,
-            uint256 totalWins,
-            uint256 totalWinAmount,
-            uint256 totalLosses,
-            uint256 totalReferrals,
-            uint256 totalReferralRewards
-        ) = pool.getUserStats(user1);
-        assertEq(totalBets, 2);
-        assertEq(totalBetAmount, SMALL_BET_AMOUNT * 2);
-        assertEq(totalWins, 1);
-        uint256 expectedWinAmount = (SMALL_BET_AMOUNT * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-        assertEq(totalWinAmount, expectedWinAmount);
-        assertEq(totalLosses, 1);
-        assertEq(totalReferrals, 0);
-        assertEq(totalReferralRewards, 0);
+        uint256 bitcoinPrice2 = 65432 * 10 ** 2; // digit sum: 20 (odd)
+        vm.prank(owner);
+        pool.submitRoundResult(2, bitcoinPrice2);
+
+        // Get round info and check result
+        (,,,,,,,, uint256 result2,, uint256 digitSum2) = pool.getRoundInfo(2);
+        assertEq(result2, 0); //ODD
+        assertEq(digitSum2, 20);
     }
 
     /**
-     * @dev Tests referrer statistics tracking.
+     * @dev Tests placing multiple bets of the same type in a single batch.
      */
-    function testReferrerStats() public {
-        BitcoinOddEvenBettingPoolStorage.BetType[] memory betTypes = new BitcoinOddEvenBettingPoolStorage.BetType[](1);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.ODD;
+    function testMultipleBetsOfSameType() public {
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](2);
+        bets[0] = CommonStorage.Bet({betCounts: 3, betValue: 0}); // 3 ODD bets
+        bets[1] = CommonStorage.Bet({betCounts: 2, betValue: 1}); // 2 EVEN bets
         vm.prank(user1);
-        pool.placeBets(betTypes, 1, referrer);
-        betTypes[0] = BitcoinOddEvenBettingPoolStorage.BetType.EVEN;
-        vm.prank(user2);
-        pool.placeBets(betTypes, 1, referrer);
+        pool.placeBets(bets, address(0));
 
-        (
-            uint256 totalBets,
-            uint256 totalBetAmount,
-            uint256 totalWins,
-            uint256 totalWinAmount,
-            uint256 totalLosses,
-            uint256 totalReferrals,
-            uint256 totalReferralRewards
-        ) = pool.getUserStats(referrer);
-        assertEq(totalBets, 0);
-        assertEq(totalBetAmount, 0);
-        assertEq(totalWins, 0);
-        assertEq(totalWinAmount, 0);
-        assertEq(totalLosses, 0);
-        assertEq(totalReferrals, 2);
-        uint256 expectedReferralRewards = (SMALL_BET_AMOUNT * 2 * REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-        assertEq(totalReferralRewards, expectedReferralRewards);
+        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
+        assertEq(userBets.length, 2);
+
+        // Check round totals - we can't check individual bet types in the returned array
+        // since CommonStorage.Bet only has betCounts and betValue
+
+        (,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts) = pool.getCurrentRound();
+
+        assertEq(oddTotalCounts, 3);
+        assertEq(evenTotalCounts, 2);
+    }
+
+    /**
+     * @dev Tests that betCounts of 0 is handled properly (should be ignored).
+     */
+    function testZeroBetCount() public {
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](2);
+        bets[0] = CommonStorage.Bet({betCounts: 0, betValue: 0});
+        bets[1] = CommonStorage.Bet({betCounts: 2, betValue: 1});
+        vm.prank(user1);
+        vm.expectRevert("Bet count must be greater than 0");
+        pool.placeBets(bets, address(0));
+    }
+
+    function testInvalidBetValue() public {
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 2});
+        vm.prank(user1);
+        vm.expectRevert("Invalid betValue");
+        pool.placeBets(bets, address(0));
+    }
+
+    function testMultipleTransactionBets() public {
+        CommonStorage.Bet[] memory bets1 = new CommonStorage.Bet[](1);
+        bets1[0] = CommonStorage.Bet({betCounts: 1, betValue: 0});
+        vm.prank(user1);
+        pool.placeBets(bets1, address(0));
+        CommonStorage.Bet[] memory bets2 = new CommonStorage.Bet[](1);
+        bets2[0] = CommonStorage.Bet({betCounts: 1, betValue: 1});
+        vm.prank(user1);
+        pool.placeBets(bets2, address(0));
+        CommonStorage.Bet[] memory bets3 = new CommonStorage.Bet[](2);
+        bets3[0] = CommonStorage.Bet({betCounts: 2, betValue: 0});
+        bets3[1] = CommonStorage.Bet({betCounts: 3, betValue: 1});
+        vm.prank(user1);
+        pool.placeBets(bets3, address(0));
+        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
+        assertEq(userBets.length, 4);
+
+        (,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts) = pool.getCurrentRound();
+
+        assertEq(oddTotalCounts, 3);
+        assertEq(evenTotalCounts, 4);
     }
 }

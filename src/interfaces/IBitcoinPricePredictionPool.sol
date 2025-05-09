@@ -1,28 +1,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "../storage/BitcoinPricePredictionPoolStorage.sol";
 import "./IUserStats.sol";
 
 /// @title Interface for Bitcoin Price Prediction Pool
 /// @notice Declares all external user/admin functions for the prediction pool.
 interface IBitcoinPricePredictionPool is IUserStats {
-    /// @notice Place multiple bets for the current round.
-    /// @param predictedPrices Array of predicted prices (one per bet).
-    /// @param referrer Referrer address (zero address if none).
-    function placeBets(uint256[] calldata predictedPrices, address referrer) external;
-
-    /// @notice Claim the accumulated platform fee (owner only).
-    /// @param to Address to receive the platform fee.
-    function claimPlatformFee(address to) external;
-
     /// @notice Replenish the pool with additional funds (owner only).
     /// @param amount Amount to add to the pool.
     function replenishPool(uint256 amount) external;
-
-    /// @notice Set the minimum bet amount (owner only).
-    /// @param minBetAmount New minimum bet amount.
-    function setMinBetAmount(uint256 minBetAmount) external;
 
     /// @notice Set the maximum number of bets per user per round (owner only).
     /// @param maxBets New maximum bets per round.
@@ -39,8 +25,7 @@ interface IBitcoinPricePredictionPool is IUserStats {
     /// @return startTime Round start time
     /// @return endBettingTime End of betting period
     /// @return resultTime Time when result will be announced
-    /// @return totalBets Total bet amount in this round
-    /// @return totalBetCount Number of bets in this round
+    /// @return totalBetCounts Number of bets in this round
     /// @return status Current round status
     /// @return isLastRound Whether this is the last round
     /// @return isClosestMode Whether closest prediction mode is active
@@ -52,8 +37,7 @@ interface IBitcoinPricePredictionPool is IUserStats {
             uint256 startTime,
             uint256 endBettingTime,
             uint256 resultTime,
-            uint256 totalBets,
-            uint256 totalBetCount,
+            uint256 totalBetCounts,
             uint8 status,
             bool isLastRound,
             bool isClosestMode
@@ -63,10 +47,7 @@ interface IBitcoinPricePredictionPool is IUserStats {
     /// @param roundId Round ID.
     /// @param user User address.
     /// @return betsArray Array of user's bets in this round.
-    function getUserBets(uint256 roundId, address user)
-        external
-        view
-        returns (BitcoinPricePredictionPoolStorage.Bet[] memory betsArray);
+    function getUserBets(uint256 roundId, address user) external view returns (CommonStorage.Bet[] memory betsArray);
 
     /// @notice Check if the contract is nearing the 200-day deadline.
     /// @return nearing Whether nearing deadline.
@@ -109,8 +90,7 @@ interface IBitcoinPricePredictionPool is IUserStats {
      * @return roundId Current round ID
      * @return totalPool Total pool amount (initial pool + current round bets)
      * @return winnerRewardTotal Total reward allocated for winners (if any)
-     * @return winnerRewardPerBet Estimated reward per winning bet (if winners exist)
-     * @return referralRewardTotal Total referral rewards available
+     * @return winnerReferralReward Estimated reward per winning bet (if winners exist)
      * @return status Current round status
      */
     function getCurrentRoundRewards()
@@ -120,8 +100,7 @@ interface IBitcoinPricePredictionPool is IUserStats {
             uint256 roundId,
             uint256 totalPool,
             uint256 winnerRewardTotal,
-            uint256 winnerRewardPerBet,
-            uint256 referralRewardTotal,
+            uint256 winnerReferralReward,
             CommonStorage.RoundStatus status
         );
 }

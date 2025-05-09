@@ -56,7 +56,7 @@ contract Vault is Initializable, VaultStorage, IVault {
     /// @inheritdoc IVault
     function withdraw(address withdrawer, address recipient, uint256 amount) external onlyPoolManager {
         if (amount > withdrawableBetBalances[withdrawer]) {
-            revert Errors.VaultWithdrawalAmountExceeds();
+            revert Errors.VaultUserWithdrawalAmountExceeds();
         }
         if (amount > consumedTvl) {
             revert Errors.VaultTvlLimitExceeded();
@@ -89,6 +89,18 @@ contract Vault is Initializable, VaultStorage, IVault {
         withdrawableBetBalances[user] = withdrawableBetBalances[user] + amount;
 
         emit BetUnlocked(user, amount);
+    }
+
+    /// @inheritdoc IVault
+    /// @notice Consume a user's bet amount, making it not withdrawable
+    /// @param user The address of the user.
+    /// @param amount The amount to consume.
+    function consumeBet(address user, uint256 amount) external onlyPoolManager {
+        require(totalDepositedBetAmount[user] >= amount, "Insufficient locked bet");
+        totalDepositedBetAmount[user] -= amount;
+        consumedTvl -= amount;
+        emit ConsumedTvlChanged(consumedTvl);
+        emit BetConsumed(user, amount);
     }
 
     /// @inheritdoc IVault

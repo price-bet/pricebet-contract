@@ -22,19 +22,25 @@ abstract contract CommonStorage {
      * @dev Struct for user rewards.
      */
     struct UserRewards {
-        uint256 pendingRewards; // Pending rewards to be claimed
-        uint256 claimedRewards; // Total rewards claimed
-        uint256 referralRewards; // Total referral rewards earned
+        uint256 winnerReward; // Accumulated rewards earned from winning predictions
+        uint256 winnerReferralReward; // Accumulated rewards earned as a referrer of winners
+        uint256 referralBetReward; // Accumulated rewards earned from referring bettors
+        uint256 pendingRewards; // Total rewards pending to be claimed
+        uint256 claimedRewards; // Total rewards already claimed
+    }
+
+    /// @notice Information about a user's bet.
+    struct Bet {
+        uint256 betCounts; // Bet Counts
+        uint256 betValue; // User's bet value
     }
 
     /**
      * @dev Struct for user statistics.
      */
     struct UserStats {
-        uint256 totalBets; // Total number of bets placed
-        uint256 totalBetAmount; // Total amount bet
+        uint256 totalBetCounts; // Total number of bets placed
         uint256 totalWins; // Total number of wins
-        uint256 totalWinAmount; // Total amount won
         uint256 totalLosses; // Total number of losses
         uint256 totalReferrals; // Total number of referrals
         uint256 totalReferralRewards; // Total referral rewards earned
@@ -48,14 +54,11 @@ abstract contract CommonStorage {
     /// @notice Current round ID
     uint256 public currentRoundId;
 
-    /// @notice Referral reward percentage
-    uint256 public referralPercentage;
-
     /// @notice Percentage denominator (10000 = 100%)
     uint256 public constant PERCENTAGE_DENOMINATOR = 10000;
 
-    /// @notice referral percentage
-    uint256 public constant REFERRAL_PERCENTAGE = 500; // 5% for  prediction
+    /// @notice winner referral percentage
+    uint256 public constant WINNER_REFERRAL_PERCENTAGE = 500; // 5% pool for  prediction
 
     /// @notice Mapping of user rewards (including pending and referral rewards)
     mapping(address => UserRewards) public userRewards;
@@ -66,16 +69,28 @@ abstract contract CommonStorage {
     /// @notice Mapping of user statistics
     mapping(address => UserStats) internal userStats;
 
+    /// @notice Mapping from round ID to all bettor addresses.
+    mapping(uint256 => address[]) public roundBettors;
+
     /// @notice Platform fee percentage
     uint256 public platformFeePercentage;
 
+    /// @notice referral bets percentage
+    uint256 public referralBetPercentage;
+
     /// @notice Total platform fees collected (can be withdrawn by owner)
     uint256 public totalPlatformFees;
+
+    /// @notice Minimum bet amount (in USDT smallest unit).
+    uint256 public minBetAmount;
 
     // --------------------- Common Events ---------------------
 
     /// @notice Emitted when a user claims rewards
     event RewardClaimed(address indexed user, uint256 amount);
+
+    /// @notice Emitted when the platform fee is claimed.
+    event PlatformFeeClaimed(address indexed to, uint256 amount);
 
     /// @notice Emitted when a referral reward is paid
     event ReferralRewardPaid(address indexed referrer, address indexed bettor, uint256 amount);
@@ -85,9 +100,6 @@ abstract contract CommonStorage {
 
     /// @notice Emitted when referral percentage is updated
     event ReferralPercentageUpdated(uint256 oldPercentage, uint256 newPercentage);
-
-    /// @notice Emitted when platform fees are withdrawn
-    event PlatformFeesWithdrawn(address indexed to, uint256 amount);
 
     /// @notice Emitted when a new vault is created
     event VaultCreated(address underlyingToken, address vault);

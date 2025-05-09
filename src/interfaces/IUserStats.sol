@@ -1,31 +1,48 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
+import {CommonStorage} from "../storage/CommonStorage.sol";
+
 /**
  * @title IUserStats
  * @dev Common interface for user statistics across betting pools.
  *      Contains shared user-related state queries.
  */
 interface IUserStats {
+    /// @notice Place multiple bets for the current round.
+    /// @param _bets Array of bet values (one per bet).
+    /// @param referrer Referrer address (zero address if none).
+    function placeBets(CommonStorage.Bet[] calldata _bets, address referrer) external;
+
+    /// @notice Claim the accumulated platform fee (owner only).
+    /// @param to Address to receive the platform fee.
+    function claimPlatformFee(address to) external;
+
     /**
-     * @dev Get pending, claimed, and referral rewards for a user.
+     * @notice Returns user's reward info.
      * @param user The address of the user.
-     * @return pendingRewards Unclaimed rewards.
-     * @return claimedRewards Already claimed rewards.
-     * @return referralRewards Total referral rewards earned.
+     * @return pendingRewards The amount of rewards pending for the user.
+     * @return claimedRewards The amount of rewards already claimed by the user.
+     * @return winnerReward The amount of rewards earned from winning predictions.
+     * @return winnerReferralReward The amount of rewards earned as a referrer of winners.
+     * @return referralBetReward The amount of rewards earned from referring bettors.
      */
     function getUserRewards(address user)
         external
         view
-        returns (uint256 pendingRewards, uint256 claimedRewards, uint256 referralRewards);
+        returns (
+            uint256 pendingRewards,
+            uint256 claimedRewards,
+            uint256 winnerReward,
+            uint256 winnerReferralReward,
+            uint256 referralBetReward
+        );
 
     /**
      * @dev Get betting and reward statistics for a user.
      * @param user The address of the user.
-     * @return totalBets Total number of bets.
-     * @return totalBetAmount Total amount bet.
+     * @return totalBetCounts Total number of bets.
      * @return totalWins Total number of winning bets.
-     * @return totalWinAmount Total amount won.
      * @return totalLosses Total number of losing bets.
      * @return totalReferrals Total number of referral bets.
      * @return totalReferralRewards Total referral rewards earned.
@@ -34,10 +51,8 @@ interface IUserStats {
         external
         view
         returns (
-            uint256 totalBets,
-            uint256 totalBetAmount,
+            uint256 totalBetCounts,
             uint256 totalWins,
-            uint256 totalWinAmount,
             uint256 totalLosses,
             uint256 totalReferrals,
             uint256 totalReferralRewards
@@ -63,4 +78,8 @@ interface IUserStats {
      * @param amount The amount of rewards to claim (cannot exceed available pending rewards).
      */
     function claimRewards(uint256 amount) external;
+
+    /// @notice Set the minimum bet amount (owner only).
+    /// @param minBetAmount New minimum bet amount.
+    function setMinBetAmount(uint256 minBetAmount) external;
 }

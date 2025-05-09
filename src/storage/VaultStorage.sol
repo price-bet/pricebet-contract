@@ -35,6 +35,11 @@ contract VaultStorage {
     /// @param amount The amount unlocked.
     event BetUnlocked(address indexed bettor, uint256 amount);
 
+    /// @notice Emitted when a user's bet amount is consumed while settle.
+    /// @param bettor The address of the user consuming funds.
+    /// @param amount The amount consumed.
+    event BetConsumed(address indexed bettor, uint256 amount);
+
     /// @notice Emitted when a user's bet amount is withdrawn.
     /// @param src The address of the withdrawing user.
     /// @param dst The address receiving the withdrawn funds.

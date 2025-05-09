@@ -22,6 +22,11 @@ interface IVault {
     /// @param amount The amount of bet tokens to unlock.
     function unlockBet(address bettor, uint256 amount) external;
 
+    /// @notice Consume a user's bet amount, making it remove and not able to withdraw.
+    /// @param user The address of the user.
+    /// @param amount The amount to consume.
+    function consumeBet(address user, uint256 amount) external;
+
     /// @notice Returns the address of the underlying bet token managed by this vault.
     /// @return The address of the bet token (ERC20).
     function getUnderlyingToken() external returns (address);

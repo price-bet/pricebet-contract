@@ -3,6 +3,7 @@ pragma solidity ^0.8.20;
 
 import "../storage/BitcoinOddEvenBettingPoolStorage.sol";
 import "./IUserStats.sol";
+import {CommonStorage} from "../storage/CommonStorage.sol";
 
 /**
  * @title IBitcoinOddEvenBettingPool
@@ -27,12 +28,12 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
      * @param roundId The round identifier.
      * @return id Round id.
      * @return startTime Round start timestamp.
-     * @return lockTime Betting lock timestamp.
+     * @return endBettingTime Betting lock timestamp.
      * @return resultTime Result reveal timestamp.
      * @return settleTime Settlement timestamp.
      * @return state Current round state.
-     * @return oddTotal Total amount bet on odd.
-     * @return evenTotal Total amount bet on even.
+     * @return oddTotalCounts Total amount bet on odd.
+     * @return evenTotalCounts Total amount bet on even.
      * @return result The result (odd/even).
      * @return bitcoinPrice Bitcoin price at result time.
      * @return digitSum Digit sum of the price.
@@ -43,13 +44,13 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
         returns (
             uint256 id,
             uint256 startTime,
-            uint256 lockTime,
+            uint256 endBettingTime,
             uint256 resultTime,
             uint256 settleTime,
-            BitcoinOddEvenBettingPoolStorage.RoundStatus state,
-            uint256 oddTotal,
-            uint256 evenTotal,
-            BitcoinOddEvenBettingPoolStorage.BetType result,
+            CommonStorage.RoundStatus state,
+            uint256 oddTotalCounts,
+            uint256 evenTotalCounts,
+            uint256 result,
             uint256 bitcoinPrice,
             uint256 digitSum
         );
@@ -58,12 +59,11 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
      * @dev Get info for the current round.
      * @return id Round id.
      * @return startTime Round start timestamp.
-     * @return lockTime Betting lock timestamp.
+     * @return endBettingTime Betting lock timestamp.
      * @return resultTime Result reveal timestamp.
-     * @return state Current round state.
-     * @return oddTotal Total amount bet on odd.
-     * @return evenTotal Total amount bet on even.
-     * @return timeRemaining Time in seconds to next phase or 0 if ended.
+     * @return status Current round status.
+     * @return oddTotalCounts Total amount bet on odd.
+     * @return evenTotalCounts Total amount bet on even.
      */
     function getCurrentRound()
         external
@@ -71,12 +71,11 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
         returns (
             uint256 id,
             uint256 startTime,
-            uint256 lockTime,
+            uint256 endBettingTime,
             uint256 resultTime,
-            BitcoinOddEvenBettingPoolStorage.RoundStatus state,
-            uint256 oddTotal,
-            uint256 evenTotal,
-            uint256 timeRemaining
+            uint8 status,
+            uint256 oddTotalCounts,
+            uint256 evenTotalCounts
         );
 
     /**

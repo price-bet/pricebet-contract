@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.19;
+pragma solidity ^0.8.20;
 
 import "forge-std/Test.sol";
 import "../src/core/Vault.sol";
@@ -28,7 +28,6 @@ contract BitcoinPricePredictionPoolTest is Test {
     // Constants for testing
     uint256 public constant INITIAL_POOL = 2000 * 10 ** 6; // 2000 USDT (6 decimals)
     uint256 public constant MIN_BET = 1 * 10 ** 6; // 1 USDT (6 decimals)
-    uint256 public constant ROUND_DURATION = 30 minutes; // Example round duration
 
     /**
      * @notice Sets up the test environment before each test case.
@@ -71,10 +70,29 @@ contract BitcoinPricePredictionPoolTest is Test {
         }
     }
 
+    function _makeBet(uint256 betCounts, uint256 betValue) internal pure returns (CommonStorage.Bet[] memory) {
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: betCounts, betValue: betValue});
+        return bets;
+    }
+
+    function _makeBets(uint256[] memory betCounts, uint256[] memory betValues)
+        internal
+        pure
+        returns (CommonStorage.Bet[] memory)
+    {
+        require(betCounts.length == betValues.length, "length mismatch");
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](betCounts.length);
+        for (uint256 i = 0; i < betCounts.length; i++) {
+            bets[i] = CommonStorage.Bet({betCounts: betCounts[i], betValue: betValues[i]});
+        }
+        return bets;
+    }
     /**
      * @notice Verifies the initial state of the pool contract after deployment.
      * @dev Checks pool parameters, round status, and initial values.
      */
+
     function testInitialState() public view {
         assertEq(vault.getBalance(address(mockUSDT)), INITIAL_POOL);
         assertEq(pool.initialPoolAmount(), INITIAL_POOL);
@@ -86,16 +104,14 @@ contract BitcoinPricePredictionPoolTest is Test {
             , // startTime (unused)
             , // endBettingTime (unused)
             , // resultTime (unused)
-            uint256 totalBets,
-            uint256 totalBetCount,
+            uint256 totalBetCounts,
             uint8 status,
             bool isLastRound,
             bool isClosestMode
         ) = pool.getCurrentRound();
 
         assertEq(id, 1);
-        assertEq(totalBets, 0);
-        assertEq(totalBetCount, 0);
+        assertEq(totalBetCounts, 0);
         assertEq(uint256(status), uint256(CommonStorage.RoundStatus.BETTING));
         assertFalse(isLastRound);
         assertFalse(isClosestMode);
@@ -106,26 +122,21 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Validates user bet storage and round updates.
      */
     function testPlaceSingleBet() public {
-        uint256[] memory prices = new uint256[](1);
-        prices[0] = 8797656; // 87976.56
+        CommonStorage.Bet[] memory bets = _makeBet(1, 8797656);
 
         vm.startPrank(user1);
-        pool.placeBets(prices, address(0));
+        pool.placeBets(bets, address(0));
         vm.stopPrank();
 
-        (uint256 id,,,, uint256 totalBets, uint256 totalBetCount,,,) = pool.getCurrentRound();
+        (uint256 id,,,, uint256 totalBetCounts,,,) = pool.getCurrentRound();
 
         assertEq(id, 1);
-        assertEq(totalBets, MIN_BET);
-        assertEq(totalBetCount, 1);
+        assertEq(totalBetCounts, 1);
 
-        // Retrieve all bets of user1 in round 1
-        BitcoinPricePredictionPool.Bet[] memory userBets = pool.getUserBets(1, user1);
+        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
         assertEq(userBets.length, 1);
-        assertEq(userBets[0].amount, MIN_BET);
-        assertEq(userBets[0].predictedPrice, prices[0]);
-        assertFalse(userBets[0].claimed);
-        assertEq(userBets[0].referrer, address(0));
+        assertEq(userBets[0].betCounts, 1);
+        assertEq(userBets[0].betValue, 8797656);
     }
 
     /**
@@ -133,24 +144,26 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Checks correct bet storage and round accounting.
      */
     function testPlaceMultipleBets() public {
+        uint256[] memory counts = new uint256[](3);
         uint256[] memory prices = new uint256[](3);
+        for (uint256 i = 0; i < 3; i++) {
+            counts[i] = 1;
+        }
         prices[0] = 8797656;
         prices[1] = 8800000;
         prices[2] = 8700000;
+        CommonStorage.Bet[] memory bets = _makeBets(counts, prices);
         vm.startPrank(user1);
-        pool.placeBets(prices, address(0));
+        pool.placeBets(bets, address(0));
         vm.stopPrank();
-        (uint256 id,,,, uint256 totalBets, uint256 totalBetCount,,,) = pool.getCurrentRound();
+        (uint256 id,,,, uint256 totalBetCounts,,,) = pool.getCurrentRound();
         assertEq(id, 1);
-        assertEq(totalBets, MIN_BET * 3);
-        assertEq(totalBetCount, 3);
-        BitcoinPricePredictionPool.Bet[] memory userBets = pool.getUserBets(1, user1);
+        assertEq(totalBetCounts, 3);
+        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
         assertEq(userBets.length, 3);
         for (uint256 i = 0; i < 3; i++) {
-            assertEq(userBets[i].amount, MIN_BET);
-            assertEq(userBets[i].predictedPrice, prices[i]);
-            assertFalse(userBets[i].claimed);
-            assertEq(userBets[i].referrer, address(0));
+            assertEq(userBets[i].betCounts, 1);
+            assertEq(userBets[i].betValue, prices[i]);
         }
     }
 
@@ -159,44 +172,47 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Ensures referrer is recorded and no instant transfer occurs in bookkeeping mode.
      */
     function testPlaceBetsWithReferrer() public {
+        // Prepare bet parameters: two bets with different prices
+        uint256[] memory counts = new uint256[](2);
         uint256[] memory prices = new uint256[](2);
+        counts[0] = 1;
+        counts[1] = 1;
         prices[0] = 8797656;
         prices[1] = 8800000;
-
-        uint256 referrerInitialBalance = mockUSDT.balanceOf(referrer);
+        CommonStorage.Bet[] memory bets = _makeBets(counts, prices);
 
         vm.prank(user1);
-        pool.placeBets(prices, referrer);
+        pool.placeBets(bets, referrer);
 
-        // Referrer does not receive instant transfer in bookkeeping mode
-        assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance);
+        // Check that the referrer relationship is recorded correctly
+        address recordedReferrer = pool.userReferrers(user1);
+        assertEq(recordedReferrer, referrer, "Referrer should be recorded on first bet");
+        // Check that user1's bets are recorded for round 1
+        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
 
-        BitcoinPricePredictionPool.Bet[] memory userBets = pool.getUserBets(1, user1);
+        assertEq(userBets.length, 2, "User should have 2 bets recorded");
 
-        assertEq(userBets.length, 2);
-        for (uint256 i = 0; i < 2; i++) {
-            assertEq(userBets[i].referrer, referrer);
-        }
+        // Check totalReferrals for referrer
+        (,,, uint256 totalReferrals,) = pool.getUserStats(referrer);
+        assertEq(totalReferrals, 1, "Referrer should have 1 referral after user's first bet");
     }
 
     /**
-     * @notice Ensures a user cannot exceed the maximum allowed bets per round (20).
+     * @notice Ensures a user cannot exceed the maximum allowed bets at once.
      * @dev Expects revert on the 21st bet attempt.
      */
-    function testCannotExceedMaxBetsPerRound() public {
-        // Place 20 bets first
-        uint256[] memory prices = new uint256[](20);
-        for (uint256 i = 0; i < 20; i++) {
+    function testCannotPlaceMoreThan20BetsAtOnce() public {
+        uint256[] memory counts = new uint256[](21);
+        uint256[] memory prices = new uint256[](21);
+        for (uint256 i = 0; i < 21; i++) {
+            counts[i] = 1;
             prices[i] = 8700000 + i;
         }
-        vm.startPrank(user1);
-        pool.placeBets(prices, address(0));
+        CommonStorage.Bet[] memory bets = _makeBets(counts, prices);
 
-        // Try to place 1 more bet, should revert
-        uint256[] memory morePrices = new uint256[](1);
-        morePrices[0] = 8800000;
+        vm.startPrank(user1);
         vm.expectRevert();
-        pool.placeBets(morePrices, address(0));
+        pool.placeBets(bets, address(0));
         vm.stopPrank();
     }
 
@@ -205,12 +221,11 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Expects revert if referrer equals bettor address.
      */
     function testCannotReferSelf() public {
-        uint256[] memory prices = new uint256[](1);
-        prices[0] = 8797656;
+        CommonStorage.Bet[] memory bets = _makeBet(1, 8797656);
 
         vm.startPrank(user1);
         vm.expectRevert();
-        pool.placeBets(prices, user1);
+        pool.placeBets(bets, user1);
         vm.stopPrank();
     }
 
@@ -219,61 +234,63 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Verifies winner and referral reward calculations and claiming logic.
      */
     function testSettleAndDistributeAndClaim() public {
-        uint256[] memory prices1 = new uint256[](2);
-        prices1[0] = 8797656;
-        prices1[1] = 8800000;
-        uint256[] memory prices2 = new uint256[](2);
-        prices2[0] = 8797656;
-        prices2[1] = 8700000;
+        CommonStorage.Bet[] memory bets1 = _makeBets(new uint256[](2), new uint256[](2));
+        bets1[0] = CommonStorage.Bet(1, 8797656);
+        bets1[1] = CommonStorage.Bet(1, 8800000);
+        CommonStorage.Bet[] memory bets2 = _makeBets(new uint256[](2), new uint256[](2));
+        bets2[0] = CommonStorage.Bet(1, 8797656);
+        bets2[1] = CommonStorage.Bet(1, 8700000);
         uint256 resultPrice = 8797656;
 
         vm.startPrank(user1);
-        pool.placeBets(prices1, referrer);
+        pool.placeBets(bets1, referrer);
         vm.stopPrank();
 
         vm.startPrank(user2);
-        pool.placeBets(prices2, address(0));
+        pool.placeBets(bets2, address(0));
         vm.stopPrank();
 
-        // Fast forward to result time
-        (,,, uint256 resultTime,,,,,) = pool.getCurrentRound();
+        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
 
         vm.warp(resultTime + 1);
 
         vm.startPrank(owner);
-        pool.setRoundResult(1, resultPrice);
+        pool.submitRoundResult(1, resultPrice);
 
         pool.settleAndDistribute(1);
         vm.stopPrank();
 
-        // There are two winning bets (user1 and user2 both bet on resultPrice)
+        // Check rewards
+        (,, uint256 w1,,) = pool.getUserRewards(user1);
+        (,, uint256 w2,,) = pool.getUserRewards(user2);
+        (,,, uint256 refReward,) = pool.getUserRewards(referrer);
         uint256 totalPool = INITIAL_POOL + MIN_BET * 4;
         uint256 winnerPool = (totalPool * 70) / 100;
         uint256 winnerRewardEach = winnerPool / 2;
         uint256 referrerReward = (totalPool * 5) / 100;
-        // Compare with actual reward values from contract to avoid rounding issues
-        assertEq(pool.claimableWinnerReward(user1), winnerRewardEach);
-        assertEq(pool.claimableWinnerReward(user2), winnerRewardEach);
-        assertEq(pool.claimableWinnerReferralReward(referrer), referrerReward);
+
+        assertEq(w1, winnerRewardEach);
+        assertEq(w2, winnerRewardEach);
+        assertEq(refReward, referrerReward);
 
         // User1 claims all rewards (winner)
         uint256 user1InitialBalance = mockUSDT.balanceOf(user1);
         vm.startPrank(user1);
-        pool.claimRewards(user1InitialBalance);
+        pool.claimRewards(w1);
         vm.stopPrank();
         assertEq(mockUSDT.balanceOf(user1), user1InitialBalance + winnerRewardEach);
 
         // User2 claims all rewards (winner, no referral)
         uint256 user2InitialBalance = mockUSDT.balanceOf(user2);
         vm.startPrank(user2);
-        pool.claimRewards(user2InitialBalance);
+        pool.claimRewards(w2);
         vm.stopPrank();
         assertEq(mockUSDT.balanceOf(user2), user2InitialBalance + winnerRewardEach);
 
         // Referrer claims referral reward
         uint256 referrerInitialBalance = mockUSDT.balanceOf(referrer);
         vm.startPrank(referrer);
-        pool.claimRewards(referrerInitialBalance);
+        pool.claimRewards(refReward);
         vm.stopPrank();
         assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + referrerReward);
     }
@@ -295,62 +312,36 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Verifies correct fee calculation and transfer to owner.
      */
     function testPlatformFeeClaim() public {
-        uint256[] memory prices1 = new uint256[](1);
-        prices1[0] = 8797656;
-        uint256[] memory prices2 = new uint256[](1);
-        prices2[0] = 8797656;
-        uint256 resultPrice = 8797656;
+        CommonStorage.Bet[] memory bets1 = _makeBet(1, 8797656);
+        CommonStorage.Bet[] memory bets2 = _makeBet(1, 8797656);
 
         vm.startPrank(user1);
-        pool.placeBets(prices1, address(0));
+        pool.placeBets(bets1, address(0));
         vm.stopPrank();
 
         vm.startPrank(user2);
-        pool.placeBets(prices2, address(0));
+        pool.placeBets(bets2, address(0));
         vm.stopPrank();
 
-        // Fast forward to result time and settle
-        (,,, uint256 resultTime,,,,,) = pool.getCurrentRound();
+        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
 
         vm.warp(resultTime + 1);
 
         vm.startPrank(owner);
-        pool.setRoundResult(1, resultPrice);
-        // Set current round as last round for testing
+        pool.submitRoundResult(1, 8797656);
         setRoundAsLastRound(1);
         pool.settleAndDistribute(1);
 
-        // Calculate expected platform fee based on actual contract behavior
-        uint256 totalDeposited = INITIAL_POOL + MIN_BET * 2; // 2,002,000,000
-        // From the logs, we can determine that:
-        // - Each winner gets 700,700,000
-        // - There are 2 winners, so total winner reward is 1,401,400,000
-        // - Platform fee is the remainder: 2,002,000,000 - 1,401,400,000 = 600,600,000
-        // Winner reward is 70% of the total pool
+        uint256 totalDeposited = INITIAL_POOL + MIN_BET * 2;
         uint256 winnerPool = (totalDeposited * 70) / 100;
-        // Winner's referrer reward is 5% of the total pool when has referrer.
-        uint256 winnerReferralPool = 0; // (totalDeposited * 5) / 100;
-        // All referrals reward is 5% of the bet amount (not including initial pool)
-        // In this test, no referrers were set, so this value is 0
-        uint256 allReferralsPool = 0;
-        // Platform fee is the remaining amount after all rewards are distributed
-        // Total pool - Winner reward - Winner referral reward - All referrals reward
-        uint256 expectedPlatformFee = totalDeposited - winnerPool - winnerReferralPool - allReferralsPool;
+        uint256 expectedPlatformFee = totalDeposited - winnerPool;
 
-        // Record owner's initial balance before claiming platform fee
-        uint256 ownerInitialBalance = mockUSDT.balanceOf(owner);
-        console.log("Expected Platform Fee:", expectedPlatformFee);
-        console.log("Owner Initial Balance:", ownerInitialBalance);
-
-        // Owner claims platform fee
+        uint256 beforeVault = vault.getBalance(address(mockUSDT));
         pool.claimPlatformFee(owner);
-        vm.stopPrank();
+        uint256 afterVault = vault.getBalance(address(mockUSDT));
+        uint256 fee = beforeVault - afterVault;
 
-        // Assert that the owner received the correct platform fee
-        uint256 ownerFinalBalance = mockUSDT.balanceOf(owner);
-        console.log("Owner Final Balance:", ownerFinalBalance);
-        console.log("Balance Difference:", ownerFinalBalance - ownerInitialBalance);
-        assertEq(mockUSDT.balanceOf(owner), ownerInitialBalance + expectedPlatformFee);
+        assertEq(fee, expectedPlatformFee);
     }
 
     // Helper function for testing
@@ -372,8 +363,8 @@ contract BitcoinPricePredictionPoolTest is Test {
         // - endBettingTime (uint256): 1 slot
         // - resultTime (uint256): 1 slot
         // - settleTime (uint256): 1 slot
-        // - totalBets (uint256): 1 slot
-        // - totalBetCount (uint256): 1 slot
+        // - totalBetCounts (uint256): 1 slot
+        // - totalBetCounts (uint256): 1 slot
         // - resultPrice (uint256): 1 slot
         // - hasWinner (bool): packed with other fields
         // - winnerCount (uint256): 1 slot
@@ -449,8 +440,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         pool.startNewRound();
         vm.stopPrank();
 
-        // Verify it's the last round
-        (,,,,,,, bool isLastRound,) = pool.getCurrentRound();
+        (,,,,,, bool isLastRound,) = pool.getCurrentRound();
 
         assertTrue(isLastRound);
         // Note: isClosestMode will only be true if the previous round had no winners
@@ -465,13 +455,11 @@ contract BitcoinPricePredictionPoolTest is Test {
         pool.pause();
         vm.stopPrank();
 
-        // Try to place bet while paused
-        uint256[] memory prices = new uint256[](1);
-        prices[0] = 8797656;
+        CommonStorage.Bet[] memory bets = _makeBet(1, 8797656);
 
         vm.startPrank(user1);
         vm.expectRevert();
-        pool.placeBets(prices, address(0));
+        pool.placeBets(bets, address(0));
         vm.stopPrank();
 
         vm.startPrank(owner);
@@ -479,13 +467,12 @@ contract BitcoinPricePredictionPoolTest is Test {
         vm.stopPrank();
 
         vm.startPrank(user1);
-        pool.placeBets(prices, address(0));
+        pool.placeBets(bets, address(0));
         vm.stopPrank();
 
-        // Verify bet was placed
-        BitcoinPricePredictionPool.Bet[] memory userBets = pool.getUserBets(1, user1);
+        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
         assertEq(userBets.length, 1);
-        assertEq(userBets[0].amount, MIN_BET);
+        assertEq(userBets[0].betCounts, 1);
     }
 
     /**

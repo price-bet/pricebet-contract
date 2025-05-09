@@ -17,8 +17,8 @@ library Errors {
     /// @dev Vault: caller is not the gateway
     error VaultCallerIsNotPoolManager();
 
-    /// @dev Vault: withdrawal amount is larger than user's withdrawable bet balance
-    error VaultWithdrawalAmountExceeds();
+    /// @dev Vault: withdrawal amount is larger than user's withdrawable balance
+    error VaultUserWithdrawalAmountExceeds();
 
     /// @dev Vault: total bet unlock amount is larger than the total bet amount
     error VaultTotalUnlockBetExceedsDeposit();
@@ -26,5 +26,6 @@ library Errors {
     /// @dev Vault: user total bet unlock amount is larger than the total amount
     error VaultBetExceedsTotalDeposit();
 
+    /// @dev Vault: withdrawal amount is larger than the total amount
     error VaultTvlLimitExceeded();
 }
