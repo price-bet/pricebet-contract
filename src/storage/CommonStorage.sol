@@ -41,7 +41,6 @@ abstract contract CommonStorage {
     struct UserStats {
         uint256 totalBetCounts; // Total number of bets placed
         uint256 totalWins; // Total number of wins
-        uint256 totalWinAmount; // Total amount won
         uint256 totalLosses; // Total number of losses
         uint256 totalReferrals; // Total number of referrals
         uint256 totalReferralRewards; // Total referral rewards earned

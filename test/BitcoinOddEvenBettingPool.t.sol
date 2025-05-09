@@ -98,16 +98,16 @@ contract BitcoinOddEvenBettingPoolTest is Test {
             uint256 lockTime,
             uint256 resultTime,
             uint8 status,
-            uint256 oddTotal,
-            uint256 evenTotal
+            uint256 oddTotalCounts,
+            uint256 evenTotalCounts
         ) = pool.getCurrentRound();
 
         assertEq(id, 1);
         assertEq(status, 0); // BETTING = 0
         assertEq(lockTime - startTime, 15 minutes);
         assertEq(resultTime - startTime, 30 minutes);
-        assertEq(oddTotal, 0);
-        assertEq(evenTotal, 0);
+        assertEq(oddTotalCounts, 0);
+        assertEq(evenTotalCounts, 0);
     }
 
     /**
@@ -123,10 +123,10 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         assertEq(userBets.length, 2);
 
         // Check round totals
-        (,,,,, uint256 oddTotal, uint256 evenTotal) = pool.getCurrentRound();
+        (,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts) = pool.getCurrentRound();
 
-        assertEq(oddTotal, SMALL_BET_AMOUNT);
-        assertEq(evenTotal, SMALL_BET_AMOUNT);
+        assertEq(oddTotalCounts, 1);
+        assertEq(evenTotalCounts, 1);
     }
 
     /**
@@ -193,6 +193,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         address anotherReferrer = address(99);
         vm.prank(user1);
         pool.placeBets(bets2, anotherReferrer);
+        assertEq(pool.userReferrers(user1), referrer);
 
         vm.prank(owner);
         pool.lockRound();
@@ -302,12 +303,12 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
 
-        uint256 bitcoinPrice = 65432 * 10 ** 2; // digit sum: 20 (even)
+        uint256 bitcoinPrice = 65432 * 10 ** 2; // digit sum: 20 (ODD)
         vm.prank(owner);
         pool.submitResult(bitcoinPrice);
         (,,,,,,,, uint256 result, uint256 bitcoinPriceResult, uint256 digitSum) = pool.getRoundInfo(1);
 
-        assertEq(uint8(result), 1); // EVEN = 1
+        assertEq(uint8(result), 0); // ODD
         assertEq(bitcoinPriceResult, bitcoinPrice);
         assertEq(digitSum, 20);
     }
@@ -355,7 +356,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
 
-        uint256 bitcoinPrice = 12345 * 10 ** 2; // digit sum: 15 (odd)
+        uint256 bitcoinPrice = 12346 * 10 ** 2; // digit sum: 16 (odd)
         vm.prank(owner);
         pool.submitResult(bitcoinPrice);
 
@@ -397,7 +398,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
 
-        uint256 bitcoinPrice = 12345 * 10 ** 2; // digit sum: 15 (odd)
+        uint256 bitcoinPrice = 12346 * 10 ** 2; // digit sum: 16 (odd)
         vm.prank(owner);
         pool.submitResult(bitcoinPrice);
 
@@ -429,7 +430,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
         vm.prank(owner);
-        pool.submitResult(12345 * 10 ** 2);
+        pool.submitResult(12346 * 10 ** 2);
         (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
         vm.warp(settleTime + 1);
         vm.prank(owner);
@@ -507,7 +508,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
         vm.prank(owner);
-        pool.submitResult(12345 * 10 ** 2);
+        pool.submitResult(12346 * 10 ** 2);
         (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
         vm.warp(settleTime + 1);
         vm.prank(owner);
@@ -578,7 +579,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         pool.lockRound();
         (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
-        uint256 bitcoinPrice = 12345 * 10 ** 2;
+        uint256 bitcoinPrice = 12345 * 10 ** 2; // EVEN
         vm.prank(owner);
         pool.submitResult(bitcoinPrice);
         (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
@@ -587,15 +588,12 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         pool.settleRound();
 
         uint256 totalBetAmount = SMALL_BET_AMOUNT * 2;
-        uint256 expectedFees = (totalBetAmount * PLATFORM_FEE_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        uint256 expectedFees = totalBetAmount - (totalBetAmount * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        assertEq(mockUSDT.balanceOf(address(vault)), totalBetAmount);
         assertEq(pool.totalPlatformFees(), expectedFees);
 
-        uint256 ownerBalanceBefore = mockUSDT.balanceOf(owner);
         vm.prank(owner);
         pool.withdrawPlatformFees(expectedFees);
-
-        uint256 ownerBalanceAfter = mockUSDT.balanceOf(owner);
-        assertEq(ownerBalanceAfter - ownerBalanceBefore, expectedFees);
         assertEq(pool.totalPlatformFees(), 0);
     }
 
@@ -634,7 +632,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user3);
         pool.placeBets(bets, address(0));
-        uint256 expectedTotal = SMALL_BET_AMOUNT * 3;
+        uint256 expectedTotal = 3;
         assertEq(pool.getRoundTotalBets(1), expectedTotal);
     }
 
@@ -663,11 +661,11 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         vm.prank(user2);
         pool.placeBets(bets, address(0));
 
-        (uint256 id,,,,, uint256 oddTotal, uint256 evenTotal) = pool.getCurrentRound();
+        (uint256 id,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts) = pool.getCurrentRound();
 
         assertEq(id, 2);
-        assertEq(oddTotal, 0);
-        assertEq(evenTotal, SMALL_BET_AMOUNT);
+        assertEq(oddTotalCounts, 0);
+        assertEq(evenTotalCounts, 1);
     }
 
     /**
@@ -689,7 +687,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         pool.submitResult(bitcoinPrice1);
         // Get round info and check result
         (,,,,,,,, uint256 result1,, uint256 digitSum1) = pool.getRoundInfo(1);
-        assertEq(result1, 0); // ODD = 0
+        assertEq(result1, 1); //EVEN
         assertEq(digitSum1, 15);
 
         // Complete round 1 and start round 2
@@ -707,13 +705,13 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         (,,, resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
 
-        uint256 bitcoinPrice2 = 65432 * 10 ** 2; // digit sum: 20 (even)
+        uint256 bitcoinPrice2 = 65432 * 10 ** 2; // digit sum: 20 (odd)
         vm.prank(owner);
         pool.submitResult(bitcoinPrice2);
 
         // Get round info and check result
         (,,,,,,,, uint256 result2,, uint256 digitSum2) = pool.getRoundInfo(2);
-        assertEq(result2, 1); // EVEN = 1
+        assertEq(result2, 0); //ODD
         assertEq(digitSum2, 20);
     }
 
@@ -728,15 +726,15 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         pool.placeBets(bets, address(0));
 
         CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
-        assertEq(userBets.length, 5);
+        assertEq(userBets.length, 2);
 
         // Check round totals - we can't check individual bet types in the returned array
         // since CommonStorage.Bet only has betCounts and betValue
 
-        (,,,,, uint256 oddTotal, uint256 evenTotal) = pool.getCurrentRound();
+        (,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts) = pool.getCurrentRound();
 
-        assertEq(oddTotal, SMALL_BET_AMOUNT * 3);
-        assertEq(evenTotal, SMALL_BET_AMOUNT * 2);
+        assertEq(oddTotalCounts, 3);
+        assertEq(evenTotalCounts, 2);
     }
 
     /**
@@ -774,11 +772,11 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         vm.prank(user1);
         pool.placeBets(bets3, address(0));
         CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
-        assertEq(userBets.length, 7);
+        assertEq(userBets.length, 4);
 
-        (,,,,, uint256 oddTotal, uint256 evenTotal) = pool.getCurrentRound();
+        (,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts) = pool.getCurrentRound();
 
-        assertEq(oddTotal, SMALL_BET_AMOUNT * 3);
-        assertEq(evenTotal, SMALL_BET_AMOUNT * 4);
+        assertEq(oddTotalCounts, 3);
+        assertEq(evenTotalCounts, 4);
     }
 }

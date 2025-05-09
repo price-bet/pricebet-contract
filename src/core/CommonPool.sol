@@ -129,7 +129,6 @@ abstract contract CommonPool is
      * @param user Address of the user
      * @return totalBetCounts Total number of bets placed by the user
      * @return totalWins Total number of winning bets
-     * @return totalWinAmount Total amount won by the user
      * @return totalLosses Total number of losing bets
      * @return totalReferrals Total number of referrals made by the user
      * @return totalReferralRewards Total referral rewards earned by the user
@@ -141,21 +140,14 @@ abstract contract CommonPool is
         returns (
             uint256 totalBetCounts,
             uint256 totalWins,
-            uint256 totalWinAmount,
             uint256 totalLosses,
             uint256 totalReferrals,
             uint256 totalReferralRewards
         )
     {
         UserStats storage stats = userStats[user];
-        return (
-            stats.totalBetCounts,
-            stats.totalWins,
-            stats.totalWinAmount,
-            stats.totalLosses,
-            stats.totalReferrals,
-            stats.totalReferralRewards
-        );
+        return
+            (stats.totalBetCounts, stats.totalWins, stats.totalLosses, stats.totalReferrals, stats.totalReferralRewards);
     }
 
     /**
@@ -222,7 +214,7 @@ abstract contract CommonPool is
             return (0, 0);
         }
 
-        netProfit = int256(stats.totalWinAmount) - int256(totalBetAmount);
+        netProfit = int256(stats.totalWins * minBetAmount) - int256(totalBetAmount);
         profitPercentage = (netProfit * 10000) / int256(totalBetAmount);
         return (netProfit, profitPercentage);
     }

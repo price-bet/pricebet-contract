@@ -163,12 +163,12 @@
         "internalType": "enum CommonStorage.RoundStatus"
       },
       {
-        "name": "oddTotal",
+        "name": "oddTotalCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "evenTotal",
+        "name": "evenTotalCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -284,12 +284,12 @@
         "internalType": "enum CommonStorage.RoundStatus"
       },
       {
-        "name": "oddTotal",
+        "name": "oddTotalCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "evenTotal",
+        "name": "evenTotalCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -457,11 +457,6 @@
       },
       {
         "name": "totalWins",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "totalWinAmount",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -749,12 +744,12 @@
         "internalType": "enum CommonStorage.RoundStatus"
       },
       {
-        "name": "oddTotal",
+        "name": "oddTotalCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "evenTotal",
+        "name": "evenTotalCounts",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -774,7 +769,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "winnerTotal",
+        "name": "winnerTotalCounts",
         "type": "uint256",
         "internalType": "uint256"
       }

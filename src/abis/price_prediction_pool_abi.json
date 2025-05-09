@@ -558,11 +558,6 @@
         "internalType": "uint256"
       },
       {
-        "name": "totalWinAmount",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
         "name": "totalLosses",
         "type": "uint256",
         "internalType": "uint256"

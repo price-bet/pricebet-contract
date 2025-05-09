@@ -339,7 +339,6 @@ contract BitcoinPricePredictionPool is
             pricePredictionVault.unlockBet(winners[i], winnerRewardEach);
             // Update user statistics for wins
             userStats[winners[i]].totalWins += 1;
-            userStats[winners[i]].totalWinAmount += winnerRewardEach;
             emit RewardBooked(_roundId, winners[i], winnerRewardEach, "Winner");
         }
 
@@ -583,7 +582,6 @@ contract BitcoinPricePredictionPool is
      * @param user Address of the user
      * @return totalBetCounts Total number of bets placed by the user
      * @return totalWins Total number of winning bets
-     * @return totalWinAmount Total amount won by the user
      * @return totalLosses Total number of losing bets
      * @return totalReferrals Total number of referrals made by the user
      * @return totalReferralRewards Total referral rewards earned by the user
@@ -594,21 +592,14 @@ contract BitcoinPricePredictionPool is
         returns (
             uint256 totalBetCounts,
             uint256 totalWins,
-            uint256 totalWinAmount,
             uint256 totalLosses,
             uint256 totalReferrals,
             uint256 totalReferralRewards
         )
     {
         UserStats storage stats = userStats[user];
-        return (
-            stats.totalBetCounts,
-            stats.totalWins,
-            stats.totalWinAmount,
-            stats.totalLosses,
-            stats.totalReferrals,
-            stats.totalReferralRewards
-        );
+        return
+            (stats.totalBetCounts, stats.totalWins, stats.totalLosses, stats.totalReferrals, stats.totalReferralRewards);
     }
 
     /**
@@ -717,7 +708,7 @@ contract BitcoinPricePredictionPool is
     {
         UserStats storage stats = userStats[user];
 
-        netProfit = int256(stats.totalWinAmount) - int256(stats.totalBetCounts * minBetAmount);
+        netProfit = int256(stats.totalWins * minBetAmount) - int256(stats.totalBetCounts * minBetAmount);
         profitPercentage = (netProfit * 10000) / int256(stats.totalBetCounts * minBetAmount);
         return (netProfit, profitPercentage);
     }

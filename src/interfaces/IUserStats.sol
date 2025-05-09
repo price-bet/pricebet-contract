@@ -43,7 +43,6 @@ interface IUserStats {
      * @param user The address of the user.
      * @return totalBetCounts Total number of bets.
      * @return totalWins Total number of winning bets.
-     * @return totalWinAmount Total amount won.
      * @return totalLosses Total number of losing bets.
      * @return totalReferrals Total number of referral bets.
      * @return totalReferralRewards Total referral rewards earned.
@@ -54,7 +53,6 @@ interface IUserStats {
         returns (
             uint256 totalBetCounts,
             uint256 totalWins,
-            uint256 totalWinAmount,
             uint256 totalLosses,
             uint256 totalReferrals,
             uint256 totalReferralRewards

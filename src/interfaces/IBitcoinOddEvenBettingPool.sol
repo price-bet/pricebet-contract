@@ -32,8 +32,8 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
      * @return resultTime Result reveal timestamp.
      * @return settleTime Settlement timestamp.
      * @return state Current round state.
-     * @return oddTotal Total amount bet on odd.
-     * @return evenTotal Total amount bet on even.
+     * @return oddTotalCounts Total amount bet on odd.
+     * @return evenTotalCounts Total amount bet on even.
      * @return result The result (odd/even).
      * @return bitcoinPrice Bitcoin price at result time.
      * @return digitSum Digit sum of the price.
@@ -48,8 +48,8 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
             uint256 resultTime,
             uint256 settleTime,
             CommonStorage.RoundStatus state,
-            uint256 oddTotal,
-            uint256 evenTotal,
+            uint256 oddTotalCounts,
+            uint256 evenTotalCounts,
             uint256 result,
             uint256 bitcoinPrice,
             uint256 digitSum
@@ -62,8 +62,8 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
      * @return lockTime Betting lock timestamp.
      * @return resultTime Result reveal timestamp.
      * @return status Current round status.
-     * @return oddTotal Total amount bet on odd.
-     * @return evenTotal Total amount bet on even.
+     * @return oddTotalCounts Total amount bet on odd.
+     * @return evenTotalCounts Total amount bet on even.
      */
     function getCurrentRound()
         external
@@ -74,8 +74,8 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
             uint256 lockTime,
             uint256 resultTime,
             uint8 status,
-            uint256 oddTotal,
-            uint256 evenTotal
+            uint256 oddTotalCounts,
+            uint256 evenTotalCounts
         );
 
     /**

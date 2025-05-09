@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
+import {console} from "forge-std/console.sol";
 import "../storage/CommonStorage.sol";
 import "../storage/BitcoinOddEvenBettingPoolStorage.sol";
 import "../interfaces/IBitcoinOddEvenBettingPool.sol";
@@ -144,22 +145,18 @@ contract BitcoinOddEvenBettingPool is
         // Calculate total bet counts and total amount
         uint256 totalBetCounts = 0;
         uint256 totalAmount = 0;
-        uint256 oddTotal = 0;
-        uint256 evenTotal = 0;
+        uint256 oddTotalCounts = 0;
+        uint256 evenTotalCounts = 0;
         for (uint256 i = 0; i < _bets.length; i++) {
             require(_bets[i].betCounts > 0, "Bet count must be greater than 0");
-            require(_bets[i].betValue == 0 || _bets[i].betValue == 1, "Invalid betValue"); // 0=ODD, 1=EVEN
+            require(_bets[i].betValue == 0 || _bets[i].betValue == 1, "Invalid betValue");
 
             totalBetCounts += _bets[i].betCounts;
-            // Calculate amount for this bet
-            uint256 betAmount = _bets[i].betCounts * minBetAmount;
             // Update odd/even totals
             if (_bets[i].betValue == 0) {
-                // ODD
-                oddTotal += betAmount;
+                oddTotalCounts += _bets[i].betCounts;
             } else {
-                // EVEN
-                evenTotal += betAmount;
+                evenTotalCounts += _bets[i].betCounts;
             }
         }
         // Calculate total amount
@@ -169,14 +166,13 @@ contract BitcoinOddEvenBettingPool is
         bool isFirstBet = (userBets[currentRoundId][msg.sender].length == 0);
 
         // Store user bets
-
         for (uint256 i = 0; i < _bets.length; i++) {
             userBets[currentRoundId][msg.sender].push(Bet({betCounts: _bets[i].betCounts, betValue: _bets[i].betValue}));
         }
 
         // Update pool totals
-        round.oddTotal += oddTotal;
-        round.evenTotal += evenTotal;
+        round.oddTotalCounts += oddTotalCounts;
+        round.evenTotalCounts += evenTotalCounts;
 
         // Add user to roundUsers if this is their first bet in the round
         if (isFirstBet) {
@@ -187,11 +183,11 @@ contract BitcoinOddEvenBettingPool is
         userStats[msg.sender].totalBetCounts += totalBetCounts;
 
         // Emit bet events if there were bets of each type
-        if (oddTotal > 0) {
-            emit BetPlaced(currentRoundId, msg.sender, BetType.ODD, oddTotal, fixedReferrer); // 0 = ODD
+        if (oddTotalCounts > 0) {
+            emit BetPlaced(currentRoundId, msg.sender, BetType.ODD, oddTotalCounts, fixedReferrer);
         }
-        if (evenTotal > 0) {
-            emit BetPlaced(currentRoundId, msg.sender, BetType.EVEN, evenTotal, fixedReferrer); // 1 = EVEN
+        if (evenTotalCounts > 0) {
+            emit BetPlaced(currentRoundId, msg.sender, BetType.EVEN, evenTotalCounts, fixedReferrer);
         }
 
         // Transfer total USDT from user to vault
@@ -234,7 +230,7 @@ contract BitcoinOddEvenBettingPool is
         // Calculate digit sum from Bitcoin price
         uint256 digitSum = _calculateDigitSum(bitcoinPrice);
         // Determine if result is odd or even
-        BetType result = digitSum % 2 == 0 ? BetType.EVEN : BetType.ODD;
+        BetType result = digitSum % 2 == 0 ? BetType.ODD : BetType.EVEN;
         round.status = RoundStatus.RESULTED;
         round.result = result;
         round.bitcoinPrice = bitcoinPrice;
@@ -243,9 +239,9 @@ contract BitcoinOddEvenBettingPool is
 
         // Calculate winning totals
         if (result == BetType.ODD) {
-            round.winnerTotal = round.oddTotal;
+            round.winnerTotalCounts = round.oddTotalCounts;
         } else {
-            round.winnerTotal = round.evenTotal;
+            round.winnerTotalCounts = round.evenTotalCounts;
         }
 
         emit ResultSubmitted(currentRoundId, result, bitcoinPrice, digitSum);
@@ -279,7 +275,7 @@ contract BitcoinOddEvenBettingPool is
         // Calculate and distribute rewards
         _distributeRewards(currentRoundId);
 
-        emit RoundSettled(currentRoundId, round.oddTotal + round.evenTotal, totalPlatformFees);
+        emit RoundSettled(currentRoundId, round.oddTotalCounts + round.evenTotalCounts, totalPlatformFees);
         // Create new round
         _createNewRound();
     }
@@ -296,32 +292,57 @@ contract BitcoinOddEvenBettingPool is
      */
     function _distributeRewards(uint256 roundId) internal {
         Round storage round = rounds[roundId];
-        uint256 totalPool = round.oddTotal + round.evenTotal;
-        if (totalPool > 0) {
-            uint256 totalPlatformFees = (totalPool * platformFeePercentage) / PERCENTAGE_DENOMINATOR;
-            totalPlatformFees += totalPlatformFees;
+        uint256 totalPool = (round.oddTotalCounts + round.evenTotalCounts) * minBetAmount;
+        if (totalPool == 0) return;
 
-            // Calculate the total amount to be distributed to winners (90% of the pool)
-            uint256 winnerReward = (totalPool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;
-            if (round.winnerTotal > 0) {
-                address[] memory users = roundUsers[roundId];
-                for (uint256 i = 0; i < users.length; i++) {
-                    Bet[] storage bets = userBets[roundId][users[i]];
-                    for (uint256 j = 0; j < bets.length; j++) {
-                        if (bets[j].betValue == uint256(round.result)) {
-                            uint256 reward = (winnerReward * bets[j].betCounts) / round.winnerTotal;
-                            if (reward > 0) {
-                                userRewards[users[i]].pendingRewards += reward;
-                                userStats[users[i]].totalWins += 1;
-                                userStats[users[i]].totalWinAmount += reward;
-                            }
-                        } else {
-                            userStats[users[i]].totalLosses += 1;
+        // 1. Calculate the total winner reward using getWinnerPercentage()
+        uint256 winnerReward = (totalPool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;
+        uint256 totalReferralReward = 0;
+        address[] memory users = roundUsers[roundId];
+
+        // 2. Distribute rewards to winners proportionally to their bet counts
+        if (round.winnerTotalCounts > 0) {
+            for (uint256 i = 0; i < users.length; i++) {
+                Bet[] storage bets = userBets[roundId][users[i]];
+                for (uint256 j = 0; j < bets.length; j++) {
+                    if (bets[j].betValue == uint256(round.result)) {
+                        // Calculate user's share of the winner reward
+                        uint256 reward = (winnerReward * bets[j].betCounts) / round.winnerTotalCounts;
+                        console.log(
+                            "winnerTotalCounts %s User %s reward: %s", round.winnerTotalCounts, users[i], reward
+                        );
+                        if (reward > 0) {
+                            userRewards[users[i]].pendingRewards += reward;
+                            userRewards[users[i]].winnerReward += reward;
+                            userStats[users[i]].totalWins += 1;
                         }
+                    } else {
+                        userStats[users[i]].totalLosses += 1;
                     }
                 }
             }
         }
+        // 3. Distribute referral rewards: referralBetPercentage of each user's total bet goes to their referrer
+        for (uint256 i = 0; i < users.length; i++) {
+            uint256 userTotalBet = 0;
+            Bet[] storage bets = userBets[roundId][users[i]];
+            for (uint256 j = 0; j < bets.length; j++) {
+                userTotalBet += bets[j].betCounts;
+            }
+            address referrer = userReferrers[users[i]];
+            if (referrer != address(0) && userTotalBet > 0) {
+                // Calculate referral reward for the referrer using referralBetPercentage
+                uint256 refReward = (userTotalBet * minBetAmount * referralBetPercentage) / PERCENTAGE_DENOMINATOR;
+                userRewards[referrer].referralBetReward += refReward;
+                userRewards[referrer].pendingRewards += refReward;
+                totalReferralReward += refReward;
+            }
+        }
+        // 4. The remaining pool is collected as platform service fee
+        uint256 platformFee = totalPool - winnerReward - totalReferralReward;
+        totalPlatformFees += platformFee;
+
+        console.log("totalPool %s totalPlatformFees %s", totalPool, totalPlatformFees);
     }
 
     /**
@@ -409,7 +430,7 @@ contract BitcoinOddEvenBettingPool is
         Round storage round = rounds[currentRoundId];
 
         // Calculate total pool (odd + even bets)
-        totalPool = round.oddTotal + round.evenTotal;
+        totalPool = round.oddTotalCounts + round.evenTotalCounts;
 
         // Calculate total winner reward (getWinnerPercentage()% of the pool)
         winnerRewardTotal = (totalPool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;
@@ -424,13 +445,13 @@ contract BitcoinOddEvenBettingPool is
         // Only calculate potential rewards if there are bets
         if (totalPool > 0) {
             // If ODD wins, calculate reward per minBetAmount
-            if (round.oddTotal > 0) {
-                oddPotentialReward = (winnerRewardTotal * minBetAmount) / round.oddTotal;
+            if (round.oddTotalCounts > 0) {
+                oddPotentialReward = (winnerRewardTotal * minBetAmount) / round.oddTotalCounts;
             }
 
             // If EVEN wins, calculate reward per minBetAmount
-            if (round.evenTotal > 0) {
-                evenPotentialReward = (winnerRewardTotal * minBetAmount) / round.evenTotal;
+            if (round.evenTotalCounts > 0) {
+                evenPotentialReward = (winnerRewardTotal * minBetAmount) / round.evenTotalCounts;
             }
         }
 
@@ -454,8 +475,8 @@ contract BitcoinOddEvenBettingPool is
      * @return resultTime The timestamp when result is submitted.
      * @return settleTime The timestamp when settlement is allowed.
      * @return state The current state of the round.
-     * @return oddTotal Total amount bet on odd.
-     * @return evenTotal Total amount bet on even.
+     * @return oddTotalCounts Total amount bet on odd.
+     * @return evenTotalCounts Total amount bet on even.
      * @return result The result of the round (0 = ODD, 1 = EVEN).
      * @return bitcoinPrice The Bitcoin price at result time.
      * @return digitSum The digit sum of the Bitcoin price.
@@ -471,8 +492,8 @@ contract BitcoinOddEvenBettingPool is
             uint256 resultTime,
             uint256 settleTime,
             RoundStatus state,
-            uint256 oddTotal,
-            uint256 evenTotal,
+            uint256 oddTotalCounts,
+            uint256 evenTotalCounts,
             uint256 result,
             uint256 bitcoinPrice,
             uint256 digitSum
@@ -486,8 +507,8 @@ contract BitcoinOddEvenBettingPool is
             round.resultTime,
             round.settleTime,
             round.status,
-            round.oddTotal,
-            round.evenTotal,
+            round.oddTotalCounts,
+            round.evenTotalCounts,
             uint256(round.result),
             round.bitcoinPrice,
             round.digitSum
@@ -501,8 +522,8 @@ contract BitcoinOddEvenBettingPool is
      * @return lockTime The timestamp when betting locks.
      * @return resultTime The timestamp when result is submitted.
      * @return status The current status of the round.
-     * @return oddTotal Total amount bet on odd.
-     * @return evenTotal Total amount bet on even.
+     * @return oddTotalCounts Total amount bet on odd.
+     * @return evenTotalCounts Total amount bet on even.
      */
     function getCurrentRound()
         external
@@ -514,8 +535,8 @@ contract BitcoinOddEvenBettingPool is
             uint256 lockTime,
             uint256 resultTime,
             uint8 status,
-            uint256 oddTotal,
-            uint256 evenTotal
+            uint256 oddTotalCounts,
+            uint256 evenTotalCounts
         )
     {
         Round storage round = rounds[currentRoundId];
@@ -526,8 +547,8 @@ contract BitcoinOddEvenBettingPool is
             round.lockTime,
             round.resultTime,
             uint8(round.status),
-            round.oddTotal,
-            round.evenTotal
+            round.oddTotalCounts,
+            round.evenTotalCounts
         );
     }
 
@@ -567,7 +588,6 @@ contract BitcoinOddEvenBettingPool is
      * @param user The address of the user.
      * @return totalBetCounts The total number of bets placed by the user.
      * @return totalWins The total number of wins by the user.
-     * @return totalWinAmount The total amount won by the user.
      * @return totalLosses The total number of losses by the user.
      * @return totalReferrals The total number of successful referrals by the user.
      * @return totalReferralRewards The total referral rewards earned by the user.
@@ -579,21 +599,14 @@ contract BitcoinOddEvenBettingPool is
         returns (
             uint256 totalBetCounts,
             uint256 totalWins,
-            uint256 totalWinAmount,
             uint256 totalLosses,
             uint256 totalReferrals,
             uint256 totalReferralRewards
         )
     {
         UserStats storage stats = userStats[user];
-        return (
-            stats.totalBetCounts,
-            stats.totalWins,
-            stats.totalWinAmount,
-            stats.totalLosses,
-            stats.totalReferrals,
-            stats.totalReferralRewards
-        );
+        return
+            (stats.totalBetCounts, stats.totalWins, stats.totalLosses, stats.totalReferrals, stats.totalReferralRewards);
     }
 
     /**
@@ -612,7 +625,7 @@ contract BitcoinOddEvenBettingPool is
      */
     function getRoundTotalBets(uint256 roundId) external view override returns (uint256 totalBetCounts) {
         Round storage round = rounds[roundId];
-        return round.oddTotal + round.evenTotal;
+        return round.oddTotalCounts + round.evenTotalCounts;
     }
 
     /**
@@ -642,7 +655,7 @@ contract BitcoinOddEvenBettingPool is
         returns (int256 netProfit, int256 profitPercentage)
     {
         UserStats storage stats = userStats[user];
-        netProfit = int256(stats.totalWinAmount) - int256(stats.totalBetCounts * minBetAmount);
+        netProfit = int256(stats.totalWins * minBetAmount) - int256(stats.totalBetCounts * minBetAmount);
         profitPercentage = (netProfit * 10000) / int256(stats.totalBetCounts * minBetAmount);
         return (netProfit, profitPercentage);
     }
