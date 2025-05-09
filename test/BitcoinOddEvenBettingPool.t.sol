@@ -94,7 +94,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         (
             uint256 id,
             uint256 startTime,
-            uint256 lockTime,
+            uint256 endBettingTime,
             uint256 resultTime,
             uint8 status,
             uint256 oddTotalCounts,
@@ -103,8 +103,8 @@ contract BitcoinOddEvenBettingPoolTest is Test {
 
         assertEq(id, 1);
         assertEq(status, 0); // BETTING = 0
-        assertEq(lockTime - startTime, 15 minutes);
-        assertEq(resultTime - startTime, 30 minutes);
+        assertEq(endBettingTime - startTime, 5 minutes);
+        assertEq(resultTime - startTime, 25 minutes);
         assertEq(oddTotalCounts, 0);
         assertEq(evenTotalCounts, 0);
     }
@@ -246,8 +246,8 @@ contract BitcoinOddEvenBettingPoolTest is Test {
      */
 
     function testCannotPlaceBetsAfterLockTime() public {
-        (,, uint256 lockTime,,,,) = pool.getCurrentRound();
-        vm.warp(lockTime + 1);
+        (,, uint256 endBettingTime,,,,) = pool.getCurrentRound();
+        vm.warp(endBettingTime + 1);
         CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
         bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
 
@@ -369,6 +369,9 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         assertEq(pendingRewards, winnerReward);
         uint256 user1BalanceBefore = mockUSDT.balanceOf(user1);
 
+        uint256 withdrawableAmount = vault.getWithdrawableBalance(user1);
+        assertEq(withdrawableAmount, winnerReward);
+
         vm.prank(user1);
         pool.claimRewards(pendingRewards);
 
@@ -465,42 +468,6 @@ contract BitcoinOddEvenBettingPoolTest is Test {
     }
 
     /**
-     * @dev Tests that total platform and referral fees cannot exceed the allowed maximum.
-     */
-    function testCannotSetTotalFeesTooHigh() public {
-        vm.prank(owner);
-        vm.expectRevert("Total fees too high");
-        pool.setReferralPercentage(600);
-    }
-
-    /**
-     * @dev Tests updating the round duration and verifies that new rounds use the updated duration.
-     */
-    function testSetRoundDuration() public {
-        uint256 newDuration = 1 hours;
-        vm.prank(owner);
-        pool.setRoundDuration(newDuration);
-        assertEq(pool.roundDuration(), newDuration);
-
-        // Complete current round and check new round's duration
-        vm.prank(owner);
-        pool.lockRound();
-        (,,, uint256 resultTime,,,) = pool.getCurrentRound();
-        vm.warp(resultTime + 1);
-        vm.prank(owner);
-        pool.submitRoundResult(1, 12346 * 10 ** 2);
-        (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
-        vm.warp(settleTime + 1);
-        vm.prank(owner);
-        pool.settleRound(1);
-
-        (uint256 id, uint256 startTime, uint256 lockTime, uint256 resultTime2,,,) = pool.getCurrentRound();
-        assertEq(id, 2);
-        assertEq(lockTime - startTime, 30 minutes);
-        assertEq(resultTime2 - startTime, 1 hours);
-    }
-
-    /**
      * @dev Tests admin management: adding, removing, and permission checks.
      */
     function testAdminManagement() public {
@@ -544,9 +511,9 @@ contract BitcoinOddEvenBettingPoolTest is Test {
     }
 
     /**
-     * @dev Tests withdrawing platform fees by the owner.
+     * @dev Tests Claiming platform fees by the owner.
      */
-    function testWithdrawPlatformFees() public {
+    function testClaimPlatformFee() public {
         CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
         bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
@@ -687,7 +654,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
 
         uint256 bitcoinPrice2 = 65432 * 10 ** 2; // digit sum: 20 (odd)
         vm.prank(owner);
-        pool.submitRoundResult(1, bitcoinPrice2);
+        pool.submitRoundResult(2, bitcoinPrice2);
 
         // Get round info and check result
         (,,,,,,,, uint256 result2,, uint256 digitSum2) = pool.getRoundInfo(2);

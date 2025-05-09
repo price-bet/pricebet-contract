@@ -28,7 +28,7 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
      * @param roundId The round identifier.
      * @return id Round id.
      * @return startTime Round start timestamp.
-     * @return lockTime Betting lock timestamp.
+     * @return endBettingTime Betting lock timestamp.
      * @return resultTime Result reveal timestamp.
      * @return settleTime Settlement timestamp.
      * @return state Current round state.
@@ -44,7 +44,7 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
         returns (
             uint256 id,
             uint256 startTime,
-            uint256 lockTime,
+            uint256 endBettingTime,
             uint256 resultTime,
             uint256 settleTime,
             CommonStorage.RoundStatus state,
@@ -59,7 +59,7 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
      * @dev Get info for the current round.
      * @return id Round id.
      * @return startTime Round start timestamp.
-     * @return lockTime Betting lock timestamp.
+     * @return endBettingTime Betting lock timestamp.
      * @return resultTime Result reveal timestamp.
      * @return status Current round status.
      * @return oddTotalCounts Total amount bet on odd.
@@ -71,7 +71,7 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
         returns (
             uint256 id,
             uint256 startTime,
-            uint256 lockTime,
+            uint256 endBettingTime,
             uint256 resultTime,
             uint8 status,
             uint256 oddTotalCounts,

@@ -21,7 +21,7 @@ abstract contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
     struct Round {
         uint256 id; // Round ID
         uint256 startTime; // Start timestamp
-        uint256 lockTime; // Betting lock timestamp
+        uint256 endBettingTime; // End Betting timestamp
         uint256 resultTime; // Result announcement timestamp
         uint256 settleTime; // Settlement time
         RoundStatus status; // Current round status
@@ -36,7 +36,7 @@ abstract contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
     /// @notice Vault contract for all user funds and reward management.
     IVault public oddEvenVault;
 
-    // Round duration (default 5 minutes)
+    // Round duration (default 30 minutes)
     uint256 public roundDuration;
 
     // Mapping of round information
@@ -53,11 +53,11 @@ abstract contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
 
     // ----------- Events -----------
 
-    event RoundCreated(uint256 indexed roundId, uint256 startTime, uint256 lockTime, uint256 resultTime);
+    event RoundCreated(uint256 indexed roundId, uint256 startTime, uint256 endBettingTime, uint256 resultTime);
     event BetPlaced(
         uint256 indexed roundId, address indexed user, BetType betType, uint256 betCounts, address referrer
     );
-    event RoundLocked(uint256 indexed roundId, uint256 lockTime);
+    event RoundLocked(uint256 indexed roundId, uint256 endBettingTime);
     event ResultSubmitted(uint256 indexed roundId, BetType result, uint256 bitcoinPrice, uint256 digitSum);
     event RoundSettled(uint256 indexed roundId, uint256 poolTotal, uint256 platformFees);
     event RoundDurationUpdated(uint256 oldDuration, uint256 newDuration);

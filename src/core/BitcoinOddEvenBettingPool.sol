@@ -72,7 +72,7 @@ contract BitcoinOddEvenBettingPool is
         platformFeePercentage = _platformFeePercentage;
         referralBetPercentage = _referralPercentage;
         minBetAmount = _minBetAmount;
-        roundDuration = 5 minutes; // Default round duration
+        roundDuration = 30 minutes; // Default round duration
 
         // Start the first round
         _startNewRound();
@@ -99,19 +99,19 @@ contract BitcoinOddEvenBettingPool is
         currentRoundId++;
 
         uint256 startTime = block.timestamp;
-        uint256 lockTime = startTime + (roundDuration / 2); // First half for betting
-        uint256 resultTime = startTime + roundDuration; // End of round for result
-        uint256 settleTime = resultTime + 5 minutes; // 5 minutes for settlement
+        uint256 endBettingTime = startTime + 5 minutes; // First 5minite for betting
+        uint256 resultTime = endBettingTime + 20 minutes; // End of round for result
+        uint256 settleTime = resultTime + 10 minutes; // 5 minutes for settlement
 
         Round storage round = rounds[currentRoundId];
         round.id = currentRoundId;
         round.startTime = startTime;
-        round.lockTime = lockTime;
+        round.endBettingTime = endBettingTime;
         round.resultTime = resultTime;
         round.settleTime = settleTime;
         round.status = RoundStatus.BETTING;
 
-        emit RoundCreated(currentRoundId, startTime, lockTime, resultTime);
+        emit RoundCreated(currentRoundId, startTime, endBettingTime, resultTime);
     }
 
     /**
@@ -130,7 +130,7 @@ contract BitcoinOddEvenBettingPool is
         Round storage round = rounds[currentRoundId];
         // Validate round and betting conditions
         require(round.status == RoundStatus.BETTING, "Round is not in betting state");
-        require(block.timestamp < round.lockTime, "Betting period has ended");
+        require(block.timestamp < round.endBettingTime, "Betting period has ended");
         require(_bets.length > 0, "No bets");
         // Validate referrer (cannot be self-referral)
         require(_referrer == address(0) || _referrer != msg.sender, "Cannot refer yourself");
@@ -197,14 +197,14 @@ contract BitcoinOddEvenBettingPool is
 
     /**
      * @notice Lock the current round, preventing further bets.
-     * @dev Can be called by admin or automatically when lockTime is reached.
+     * @dev Can be called by admin or automatically when endBettingTime is reached.
      */
     function lockRound() external onlyAdmin {
         Round storage round = rounds[currentRoundId];
         require(round.status == RoundStatus.BETTING, "Round is not in betting state");
 
         round.status = RoundStatus.LOCKED;
-        round.lockTime = block.timestamp;
+        round.endBettingTime = block.timestamp;
 
         emit RoundLocked(currentRoundId, block.timestamp);
     }
@@ -217,15 +217,12 @@ contract BitcoinOddEvenBettingPool is
      */
     function submitRoundResult(uint256 _roundId, uint256 _bitcoinPrice) external onlyAdmin {
         Round storage round = rounds[_roundId];
-        require(
-            round.status == RoundStatus.LOCKED
-                || (round.status == RoundStatus.BETTING && block.timestamp >= round.lockTime),
-            "Round not ready for result"
-        );
-        // If round wasn't explicitly locked but lockTime passed
+        require(round.status == RoundStatus.BETTING || round.status == RoundStatus.LOCKED, "Invalid round status");
+        require(block.timestamp >= round.resultTime, "Too early to submit result");
+        // If round wasn't explicitly locked but endBettingTime passed
         if (round.status == RoundStatus.BETTING) {
             round.status = RoundStatus.LOCKED;
-            round.lockTime = block.timestamp;
+            round.endBettingTime = block.timestamp;
             emit RoundLocked(_roundId, block.timestamp);
         }
 
@@ -270,11 +267,9 @@ contract BitcoinOddEvenBettingPool is
     function settleRound(uint256 _roundId) external onlyAdmin {
         Round storage round = rounds[_roundId];
         require(round.status == RoundStatus.RESULTED, "Round result not submitted");
-        require(block.timestamp >= round.settleTime, "Too early to settle round");
 
         round.status = RoundStatus.SETTLED;
-        //TODO
-        // round.settleTime = block.timestamp;
+        round.settleTime = block.timestamp;
 
         // Calculate and distribute rewards
         _distributeRewards(_roundId);
@@ -375,7 +370,7 @@ contract BitcoinOddEvenBettingPool is
         userRewards[msg.sender].claimedRewards += amount;
 
         // Withdraw from oddEvenVault to user
-        oddEvenVault.withdraw(address(this), msg.sender, amount);
+        oddEvenVault.withdraw(msg.sender, msg.sender, amount);
 
         emit RewardClaimed(msg.sender, amount);
     }
@@ -388,7 +383,7 @@ contract BitcoinOddEvenBettingPool is
     function claimPlatformFee(address to) external override onlyOwner nonReentrant {
         require(totalPlatformFees > 0, "No platform fee");
         // Check if the round has been settled
-        Round storage currentRound = rounds[currentRoundId];
+        Round storage currentRound = rounds[currentRoundId - 1]; //TODOs
         require(currentRound.status == RoundStatus.SETTLED, "Round not settled yet");
         uint256 fee = totalPlatformFees;
         totalPlatformFees = 0;
@@ -501,7 +496,7 @@ contract BitcoinOddEvenBettingPool is
      * @param roundId The round ID.
      * @return id The round ID.
      * @return startTime The round's start timestamp.
-     * @return lockTime The timestamp when betting locks.
+     * @return endBettingTime The timestamp when betting locks.
      * @return resultTime The timestamp when result is submitted.
      * @return settleTime The timestamp when settlement is allowed.
      * @return state The current state of the round.
@@ -518,7 +513,7 @@ contract BitcoinOddEvenBettingPool is
         returns (
             uint256 id,
             uint256 startTime,
-            uint256 lockTime,
+            uint256 endBettingTime,
             uint256 resultTime,
             uint256 settleTime,
             RoundStatus state,
@@ -533,7 +528,7 @@ contract BitcoinOddEvenBettingPool is
         return (
             round.id,
             round.startTime,
-            round.lockTime,
+            round.endBettingTime,
             round.resultTime,
             round.settleTime,
             round.status,
@@ -549,7 +544,7 @@ contract BitcoinOddEvenBettingPool is
      * @notice Returns summary info for the current round.
      * @return id The round ID.
      * @return startTime The round's start timestamp.
-     * @return lockTime The timestamp when betting locks.
+     * @return endBettingTime The timestamp when betting locks.
      * @return resultTime The timestamp when result is submitted.
      * @return status The current status of the round.
      * @return oddTotalCounts Total amount bet on odd.
@@ -562,7 +557,7 @@ contract BitcoinOddEvenBettingPool is
         returns (
             uint256 id,
             uint256 startTime,
-            uint256 lockTime,
+            uint256 endBettingTime,
             uint256 resultTime,
             uint8 status,
             uint256 oddTotalCounts,
@@ -574,7 +569,7 @@ contract BitcoinOddEvenBettingPool is
         return (
             round.id,
             round.startTime,
-            round.lockTime,
+            round.endBettingTime,
             round.resultTime,
             uint8(round.status),
             round.oddTotalCounts,
