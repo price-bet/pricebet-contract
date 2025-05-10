@@ -11,7 +11,7 @@ import "./BaseDeployScript.sol";
 
 contract DeployPricePredictionPoolScript is BaseDeployScript {
     address public vaultAddress;
-    uint256 public initialPoolAmount;
+    uint256 public currentInitialPoolAmount;
     uint256 public minBetAmount;
 
     /**
@@ -24,7 +24,7 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
         // Only read environment variables, don't deploy
         vaultAddress = vm.envOr("VAULT_ADDRESS", address(0));
         // Read or set default values for initial pool amount and minimum bet amount
-        initialPoolAmount = vm.envOr("INITIAL_POOL_AMOUNT", uint256(2000 * 1e6)); // 2000 USDT default
+        currentInitialPoolAmount = vm.envOr("INITIAL_POOL_AMOUNT", uint256(2000 * 1e6)); // 2000 USDT default
         minBetAmount = vm.envOr("MIN_BET_AMOUNT", uint256(1 * 1e6)); // 1 USDT default
     }
     /**
@@ -66,7 +66,6 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
         console.log("Owner:", owner);
         console.log("USDT Address:", usdtAddress);
         console.log("Vault Address:", vaultAddress);
-        console.log("Initial Pool Amount:", initialPoolAmount);
         console.log("Minimum Bet Amount:", minBetAmount);
 
         // Deploy BitcoinPricePredictionPool
@@ -74,7 +73,7 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
         vm.makePersistent(address(pool));
 
         // Initialize Pool contract
-        pool.initialize(owner, vaultAddress, usdtAddress, initialPoolAmount, minBetAmount);
+        pool.initialize(owner, vaultAddress, usdtAddress, minBetAmount);
 
         // Initialize Vault contract
         if (Vault(vaultAddress).poolManager() == address(0)) {
@@ -83,15 +82,15 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
         }
 
         // Mint enough USDT to deployer if using mock
-        if (MockUSDT(usdtAddress).balanceOf(deployer) < initialPoolAmount * 10) {
-            MockUSDT(usdtAddress).mint(deployer, initialPoolAmount * 100);
+        if (MockUSDT(usdtAddress).balanceOf(deployer) < currentInitialPoolAmount * 10) {
+            MockUSDT(usdtAddress).mint(deployer, currentInitialPoolAmount * 100);
         }
 
         // Approve pool contract to spend USDT if needed
         IERC20 usdt = IERC20(usdtAddress);
         uint256 allowance = usdt.allowance(deployer, address(pool));
-        if (allowance < initialPoolAmount) {
-            usdt.approve(address(pool), initialPoolAmount);
+        if (allowance < currentInitialPoolAmount) {
+            usdt.approve(address(pool), currentInitialPoolAmount);
         }
 
         vm.stopBroadcast();
