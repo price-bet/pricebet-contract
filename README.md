@@ -83,9 +83,18 @@ $ forge fmt
 ### Deploy
 
 ```shell
-$ forge script script/Deploy.s.sol:DeployScript --rpc-url <your_rpc_url> --private-key <your_private_key>
 $ forge script script/3_DeployBoth.s.sol:DeployBothScript --fork-url http://localhost:8545 --broadcast --verify false
 $ forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url http://localhost:8545 --broadcast --skip-simulation
+
+# Local testnet
+NETWORK=test forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url test --broadcast --verify false
+
+# Sepolia
+NETWORK=sepolia forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url sepolia --broadcast
+
+# BSC Testnet
+NETWORK=bsc forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url bsc --broadcast
+
 
 ```
 

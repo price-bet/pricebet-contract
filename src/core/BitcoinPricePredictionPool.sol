@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "forge-std/Test.sol";
+// import "forge-std/Test.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
@@ -310,9 +310,9 @@ contract BitcoinPricePredictionPool is
         uint256 actualVaultBalance = IERC20(usdtToken).balanceOf(address(pricePredictionVault));
 
         // Log values for debugging
-        console.log("Round ID:", _roundId);
-        console.log("Theoretical Pool Amount:", pool);
-        console.log("Actual Vault Balance:", actualVaultBalance);
+        // console.log("Round ID:", _roundId);
+        // console.log("Theoretical Pool Amount:", pool);
+        // console.log("Actual Vault Balance:", actualVaultBalance);
 
         // Get winners who predicted the exact price
         address[] memory winners = priceToUsers[_roundId][round.resultPrice];

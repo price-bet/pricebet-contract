@@ -7,7 +7,7 @@ import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /**
  * @title BaseDeployScript
- * @notice Provides shared deployment logic and variables for pool deployment scripts.
+ * @notice Provides shared deployment logic and variables for pool deployment scripts, supporting multi-network and multi-key deployment.
  */
 abstract contract BaseDeployScript is Script {
     // Shared deployment parameters
@@ -20,24 +20,32 @@ abstract contract BaseDeployScript is Script {
     address public usdtAddress;
 
     /**
-     * @notice Reads environment variables and sets up common deployment parameters.
-     * @dev Only reads environment variables without performing any deployments.
+     * @notice Reads environment variables and sets up common deployment parameters for the selected network.
+     * @dev Network is selected via the NETWORK env variable (e.g. test, sepolia, bsc, polygon).
      */
     function setUp() public virtual {
+        // Get target network, default to "test"
+        string memory network = vm.envOr("NETWORK", string("test"));
+        string memory prefix = _uppercase(network);
+        // Compose variable names dynamically
+        string memory rpcVar = string.concat(prefix, "_RPC_URL");
+        string memory pkVar = string.concat(prefix, "_PRIVATE_KEY");
+        string memory ownerPkVar = string.concat(prefix, "_OWNER_PRIVATE_KEY");
+        string memory usdtVar = string.concat(prefix, "_USDT_ADDRESS");
         // Read RPC endpoint and create/select fork for testing
-        clientChainRPC = vm.envString("TESTNET_RPC");
+        clientChainRPC = vm.envString(rpcVar);
         clientChain = vm.createSelectFork(clientChainRPC);
 
         // Read deployer and owner private keys from environment
-        deployerPrivateKey = vm.envUint("PRIVATE_KEY");
+        deployerPrivateKey = vm.envUint(pkVar);
         deployer = vm.addr(deployerPrivateKey);
 
         // Optionally, support separate owner account
-        uint256 ownerPrivateKey = vm.envOr("OWNER_PRIVATE_KEY", deployerPrivateKey);
+        uint256 ownerPrivateKey = vm.envOr(ownerPkVar, deployerPrivateKey);
         owner = vm.addr(ownerPrivateKey);
 
         // Only read environment variables, don't deploy
-        usdtAddress = vm.envOr("USDT_ADDRESS", address(0));
+        usdtAddress = vm.envOr(usdtVar, address(0));
         if (usdtAddress != address(0)) {
             console.log("Using predefined USDT address:", usdtAddress);
             // Verify if the address has code
@@ -102,5 +110,17 @@ abstract contract BaseDeployScript is Script {
             }
         }
         return usdtAddress;
+    }
+    /**
+     * @dev Converts a string to uppercase (ASCII only).
+     */
+    function _uppercase(string memory str) internal pure returns (string memory) {
+        bytes memory bStr = bytes(str);
+        for (uint i = 0; i < bStr.length; i++) {
+            if ((uint8(bStr[i]) >= 97) && (uint8(bStr[i]) <= 122)) {
+                bStr[i] = bytes1(uint8(bStr[i]) - 32);
+            }
+        }
+        return string(bStr);
     }
 }
