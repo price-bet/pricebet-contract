@@ -69,7 +69,7 @@ interface IBitcoinPricePredictionPool is IUserStats {
     function getPriceBettorCount(uint256 roundId, uint256 price) external view returns (uint256 count);
 
     /// @notice Get overall pool statistics for frontend/statistical use.
-    /// @return poolTotalBalance Current pool balance (including initialPoolAmount and all bets)
+    /// @return poolTotalBalance Current pool balance (including currentInitialPoolAmount and all bets)
     /// @return totalPlatformFee Total platform fee accumulated
     /// @return runningDays Number of days since contract launch
     /// @return minBetAmount_ Current minimum bet amount

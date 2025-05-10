@@ -53,7 +53,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         mockUSDT.approve(address(vault), type(uint256).max);
 
         // Initialize the pool with correct parameter order and count
-        pool.initialize(owner, address(vault), address(mockUSDT), INITIAL_POOL, MIN_BET);
+        pool.initialize(owner, address(vault), address(mockUSDT), MIN_BET);
         pool.replenishPool(INITIAL_POOL);
 
         vm.stopPrank();
@@ -95,7 +95,7 @@ contract BitcoinPricePredictionPoolTest is Test {
 
     function testInitialState() public view {
         assertEq(vault.getBalance(address(mockUSDT)), INITIAL_POOL);
-        assertEq(pool.initialPoolAmount(), INITIAL_POOL);
+        assertEq(pool.currentInitialPoolAmount(), INITIAL_POOL);
         assertEq(pool.minBetAmount(), MIN_BET);
         assertEq(pool.currentRoundId(), 1);
 
@@ -312,7 +312,7 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Verifies correct fee calculation and transfer to owner.
      */
     function testPlatformFeeClaim() public {
-        CommonStorage.Bet[] memory bets1 = _makeBet(1, 8797656);
+        CommonStorage.Bet[] memory bets1 = _makeBet(1, 8797655);
         CommonStorage.Bet[] memory bets2 = _makeBet(1, 8797656);
 
         vm.startPrank(user1);
@@ -329,12 +329,13 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         vm.startPrank(owner);
         pool.submitRoundResult(1, 8797656);
-        setRoundAsLastRound(1);
+        setRoundAsLastRound(address(pool), 1);
         pool.settleAndDistribute(1);
 
         uint256 totalDeposited = INITIAL_POOL + MIN_BET * 2;
         uint256 winnerPool = (totalDeposited * 70) / 100;
         uint256 expectedPlatformFee = totalDeposited - winnerPool;
+        assertEq(pool.currentInitialPoolAmount(), expectedPlatformFee);
 
         uint256 beforeVault = vault.getBalance(address(mockUSDT));
         pool.claimPlatformFee(owner);
@@ -349,54 +350,21 @@ contract BitcoinPricePredictionPoolTest is Test {
      * Sets a specific round as the last round by directly modifying contract storage
      * @param _roundId The ID of the round to mark as the last round
      */
-    function setRoundAsLastRound(uint256 _roundId) internal {
-        // Calculate the position of the rounds mapping in storage
-        // Assuming 'rounds' is the first mapping declared in the contract (slot 0)
-        uint256 roundsMappingSlot = 0;
+    function setRoundAsLastRound(address _pool, uint256 _roundId) public {
+        // 1. Calculate the base slot for the mapping
+        bytes32 base = keccak256(abi.encode(_roundId, uint256(14)));
+        bytes32 slot = bytes32(uint256(base) + 9);
 
-        // Calculate the base storage slot for rounds[_roundId]
-        bytes32 roundBaseSlot = keccak256(abi.encode(_roundId, roundsMappingSlot));
+        // 2. Read original slot value
+        bytes32 oldValue = vm.load(_pool, slot);
 
-        // Analyze the Round struct layout:
-        // - id (uint256): 1 slot
-        // - startTime (uint256): 1 slot
-        // - endBettingTime (uint256): 1 slot
-        // - resultTime (uint256): 1 slot
-        // - settleTime (uint256): 1 slot
-        // - totalBetCounts (uint256): 1 slot
-        // - totalBetCounts (uint256): 1 slot
-        // - resultPrice (uint256): 1 slot
-        // - hasWinner (bool): packed with other fields
-        // - winnerCount (uint256): 1 slot
-        // - status (enum RoundStatus): packed with other fields
-        // - isLastRound (bool): packed with other fields
-        // - isClosestMode (bool): packed with other fields
+        // 3. Set only isLastRound (byte 1) to 1, keep others unchanged
+        // 先清零 byte 1，再赋值
+        bytes32 mask = ~(bytes32(uint256(0xFF) << 8)); // 清空第1字节
+        bytes32 newValue = (oldValue & mask) | (bytes32(uint256(0x01) << 8));
 
-        // The booleans and enum are likely packed together in a single slot
-        // This would be after the 9 full slots used by the uint256 fields
-        // So isLastRound would be in slot roundBaseSlot + 9
-        bytes32 packedSlot = bytes32(uint256(roundBaseSlot) + 9);
-
-        // Load the current value of the packed slot to preserve other fields
-        bytes32 currentValue = vm.load(address(pool), packedSlot);
-
-        // The isLastRound is likely the second boolean in the packed slot
-        // hasWinner is first, then enum RoundStatus (which could be 1-3 bytes),
-        // then isLastRound, then isClosestMode
-        // We need to set the bit for isLastRound to 1 while preserving other bits
-
-        // Create a mask with a 1 at the position of isLastRound
-        // Assuming: hasWinner (1 byte) + status (1 byte) + isLastRound (1 byte)
-        // This puts isLastRound at the 3rd byte position (0-indexed)
-        bytes32 mask = bytes32(uint256(1) << (8 * 2)); // Shift 1 by 16 bits
-
-        // Set isLastRound to true while preserving other fields
-        bytes32 newValue = currentValue | mask;
-
-        // Store the new value
-        vm.store(address(pool), packedSlot, newValue);
-
-        console.log("Set round %s as last round", _roundId);
+        // 4. Write back
+        vm.store(_pool, slot, newValue);
     }
 
     /**
@@ -405,13 +373,15 @@ contract BitcoinPricePredictionPoolTest is Test {
      */
     function testReplenishPool() public {
         uint256 replenishAmount = 1000 * 10 ** 6; // 1000 USDT
-        uint256 initialBalance = pool.initialPoolAmount();
+        uint256 before = pool.currentInitialPoolAmount();
 
         vm.startPrank(owner);
         pool.replenishPool(replenishAmount);
         vm.stopPrank();
 
-        assertEq(vault.getBalance(address(mockUSDT)), initialBalance + replenishAmount);
+        uint256 newPool = pool.currentInitialPoolAmount();
+
+        assertEq(before + replenishAmount, newPool);
     }
 
     /**
