@@ -1,15 +1,16 @@
 {
   "pricePrediction": {
-    "vault": "0xc3e53F4d16Ae77Db1c982e75a937B9f60FE63690",
-    "pool": "0x84eA74d481Ee0A5332c457a4d796187F6Ba67fEB",
-    "usdt": "0x67d269191c92Caf3cD7723F116c85e6E9bf55933",
+
+    "vault": "0x7924412aaB2d3887B7cC2864c326136e117a8419",
+    "pool": "0xf0c6485efF88C3Ef6A0f2183C8FA793cb2588168",
+    "usdt": "0x7Bf286295914246b86E4fa586A29bDe9D12E822A",
     "currentInitialPoolAmount": 2000000000,
     "minBetAmount": 1000000
   },
   "oddEven": {
-    "vault": "0x1613beB3B2C4f22Ee086B2b38C1476A3cE7f78E8",
-    "pool": "0x851356ae760d987E095750cCeb3bC6014560891C",
-    "usdt": "0x67d269191c92Caf3cD7723F116c85e6E9bf55933",
+    "vault": "0xDd4619bFE16dF287e0B518eE7E5316A285b4aE9a",
+    "pool": "0xF4C93f36A4Bf76CC1d92b751d6Dfc70b0f9764AE",
+    "usdt": "0x7Bf286295914246b86E4fa586A29bDe9D12E822A",
     "feePercentage": 500,
     "referralBetPercentage": 500,
     "minBetAmount": 5000000

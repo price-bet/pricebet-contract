@@ -307,8 +307,7 @@ contract BitcoinPricePredictionPool is
         uint256 pool = currentInitialPoolAmount + round.totalBetCounts * minBetAmount;
 
         // Get actual vault balance for verification
-        uint256 actualVaultBalance = IERC20(usdtToken).balanceOf(address(pricePredictionVault));
-
+        // uint256 actualVaultBalance = IERC20(usdtToken).balanceOf(address(pricePredictionVault));
         // Log values for debugging
         // console.log("Round ID:", _roundId);
         // console.log("Theoretical Pool Amount:", pool);
