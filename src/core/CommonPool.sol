@@ -31,12 +31,10 @@ abstract contract CommonPool is
     IVault public vault;
 
     // Pool configuration
-    uint256 public initialPoolAmount;
     uint256 public launchTimestamp;
     uint256 public maxBetsPerRound;
 
     // Events
-    event PoolInitialized(uint256 initialAmount, uint256 timestamp);
     event MaxBetsPerRoundChanged(uint256 newMaxBets);
     event PoolReplenished(uint256 amount, uint256 newBalance);
 
@@ -44,25 +42,21 @@ abstract contract CommonPool is
      * @notice Initialize the common pool functionality
      * @param _usdtToken USDT token contract address
      * @param _vault Vault contract address for asset custody
-     * @param _initialPoolAmount Initial pool amount
      * @param _minBetAmount Minimum bet amount
      * @param _referralBetPercentage Percentage for referral bet rewards
      */
     function __CommonPool_init(
         address _usdtToken,
         address _vault,
-        uint256 _initialPoolAmount,
         uint256 _minBetAmount,
         uint256 _referralBetPercentage
     ) internal onlyInitializing {
         require(_usdtToken != address(0), "Invalid USDT token address");
         require(_vault != address(0), "Invalid vault address");
-        require(_initialPoolAmount > 0, "Initial pool must be greater than 0");
         require(_minBetAmount > 0, "Min bet amount must be greater than 0");
 
         usdtToken = IERC20(_usdtToken);
         vault = IVault(_vault);
-        initialPoolAmount = _initialPoolAmount;
         minBetAmount = _minBetAmount;
         launchTimestamp = block.timestamp;
         referralBetPercentage = _referralBetPercentage;
@@ -86,22 +80,6 @@ abstract contract CommonPool is
     function setMinBetAmount(uint256 _minBetAmount) external override onlyOwner whenNotPaused {
         require(_minBetAmount > 0, "Min bet amount must be greater than 0");
         minBetAmount = _minBetAmount;
-    }
-
-    /**
-     * @notice Replenish the pool (only callable by owner)
-     * @param _amount Amount to add
-     */
-    function replenishPool(uint256 _amount) external onlyOwner whenNotPaused {
-        require(_amount > 0, "Amount must be greater than 0");
-        usdtToken.approve(address(vault), _amount);
-        vault.deposit(msg.sender, _amount);
-
-        if (_amount > initialPoolAmount) {
-            initialPoolAmount = _amount;
-        }
-
-        emit PoolReplenished(_amount, usdtToken.balanceOf(address(vault)));
     }
 
     /**

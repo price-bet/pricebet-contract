@@ -35,34 +35,28 @@ contract BitcoinPricePredictionPool is
      * @param _owner The contract owner.
      * @param _vault Vault contract address for asset custody.
      * @param _usdtToken USDT token contract address.
-     * @param _initialPoolAmount Initial pool amount (in USDT's smallest unit).
      * @param _minBetAmount Minimum bet amount.
      */
-    function initialize(
-        address _owner,
-        address _vault,
-        address _usdtToken,
-        uint256 _initialPoolAmount,
-        uint256 _minBetAmount
-    ) external initializer {
+    function initialize(address _owner, address _vault, address _usdtToken, uint256 _minBetAmount)
+        external
+        initializer
+    {
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();
 
         require(_usdtToken != address(0), "Invalid USDT token address");
         require(_vault != address(0), "Invalid vault address");
-        require(_initialPoolAmount >= 2000 * 10 ** 6, "Initial pool must be at least 2000 USDT");
         require(_minBetAmount > 0, "Min bet amount must be greater than 0");
         require(_owner != address(0), "Invalid owner address");
 
         usdtToken = IERC20(_usdtToken);
-        initialPoolAmount = _initialPoolAmount;
         minBetAmount = _minBetAmount;
         launchTimestamp = block.timestamp;
         maxBetsPerRound = 20;
         pricePredictionVault = IVault(_vault);
 
-        emit PoolInitialized(_initialPoolAmount, launchTimestamp);
+        emit PoolInitialized(launchTimestamp);
 
         // Optionally: start the first round here, or let admin call it later
         _startNewRound();
@@ -301,6 +295,7 @@ contract BitcoinPricePredictionPool is
     /**
      * @notice Settle and distribute rewards for a round according to Pool 1 scheme.
      *         All rewards are unlocked in the Vault via unlockBet.
+     *         Platform fee is recorded and can be rolled over to the next round as the base pool.
      * @param _roundId The round to settle and record rewards for.
      */
     function settleAndDistribute(uint256 _roundId) external onlyOwner nonReentrant {
@@ -309,7 +304,7 @@ contract BitcoinPricePredictionPool is
         require(round.status == RoundStatus.RESULTED, "Round not resulted");
         require(round.totalBetCounts > 0, "No bets to settle");
 
-        uint256 pool = initialPoolAmount + round.totalBetCounts * minBetAmount;
+        uint256 pool = currentInitialPoolAmount + round.totalBetCounts * minBetAmount;
 
         // Get actual vault balance for verification
         uint256 actualVaultBalance = IERC20(usdtToken).balanceOf(address(pricePredictionVault));
@@ -426,8 +421,9 @@ contract BitcoinPricePredictionPool is
         uint256 distributed = winnerTotalReward + totalWinnerRefReward + totalReferralRewards;
         if (pool > distributed) {
             uint256 fee = pool - distributed;
-            pricePredictionVault.unlockBet(owner(), fee);
-            totalPlatformFees += fee;
+            // If you want to roll over the platform fee to the next round's pool,
+            // assign it to your rollover variable here (e.g., currentInitialPoolAmount = fee;).
+            currentInitialPoolAmount = fee;
         }
         // Update losses for non-winners
         for (uint256 i = 0; i < bettors.length; i++) {
@@ -446,9 +442,16 @@ contract BitcoinPricePredictionPool is
         }
 
         round.status = RoundStatus.SETTLED;
-        if (_roundId == currentRoundId && block.timestamp >= round.settleTime) {
-            _startNewRound();
+        if (round.isLastRound) {
+            // Platform fee is unlocked to owner, and also recorded for accounting
+            pricePredictionVault.unlockBet(owner(), currentInitialPoolAmount);
+            totalPlatformFees = currentInitialPoolAmount;
         }
+
+        // If this is the current round and the settle time has passed, start a new round
+        // if (_roundId == currentRoundId && block.timestamp >= round.settleTime) {
+        //     _startNewRound();
+        // }
     }
 
     /**
@@ -478,7 +481,7 @@ contract BitcoinPricePredictionPool is
         require(totalPlatformFees > 0, "No platform fee");
         // Check if current round is the last round
         Round storage currentRound = rounds[currentRoundId];
-        // require(currentRound.isLastRound, "Not the final round");
+        require(currentRound.isLastRound, "Not the final round");
 
         // Check if the round has been settled
         require(currentRound.status == RoundStatus.SETTLED, "Round not settled yet");
@@ -503,9 +506,7 @@ contract BitcoinPricePredictionPool is
         IERC20(usdtToken).approve(address(pricePredictionVault), _amount);
         pricePredictionVault.deposit(msg.sender, _amount);
 
-        if (_amount > initialPoolAmount) {
-            initialPoolAmount = _amount;
-        }
+        currentInitialPoolAmount += _amount;
 
         emit PoolReplenished(_amount, IERC20(usdtToken).balanceOf(address(pricePredictionVault)));
     }
@@ -517,6 +518,10 @@ contract BitcoinPricePredictionPool is
     function setMinBetAmount(uint256 _minBetAmount) external onlyOwner whenNotPaused {
         require(_minBetAmount > 0, "Min bet amount must be greater than 0");
         minBetAmount = _minBetAmount;
+    }
+
+    function setLastRound(uint256 roundId) external onlyOwner {
+        rounds[roundId].isLastRound = true;
     }
 
     /**
@@ -632,7 +637,7 @@ contract BitcoinPricePredictionPool is
         Round storage round = rounds[currentRoundId];
 
         // Calculate total pool (initial pool + current round bets)
-        totalPool = initialPoolAmount + round.totalBetCounts * minBetAmount;
+        totalPool = currentInitialPoolAmount + round.totalBetCounts * minBetAmount;
 
         // Calculate total winner reward (getWinnerPercentage()% of the pool)
         winnerRewardTotal = (totalPool * getWinnerPercentage()) / PERCENTAGE_DENOMINATOR;

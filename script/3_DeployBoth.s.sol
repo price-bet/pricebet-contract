@@ -22,7 +22,7 @@ contract DeployBothScript is BaseDeployScript {
     address public oddEvenPool;
 
     /// @notice Initial pool amount for the price prediction pool
-    uint256 public initialPoolAmount;
+    uint256 public currentInitialPoolAmount;
     /// @notice Minimum bet amount for the price prediction pool
     uint256 public minBetAmountPrice;
     /// @notice Minimum bet amount for the odd/even pool
@@ -40,7 +40,7 @@ contract DeployBothScript is BaseDeployScript {
         super.setUp();
 
         // Set default values or read from environment variables
-        initialPoolAmount = vm.envOr("INITIAL_POOL_AMOUNT", uint256(2000 * 1e6)); // 2000 USDT default
+        currentInitialPoolAmount = vm.envOr("INITIAL_POOL_AMOUNT", uint256(2000 * 1e6)); // 2000 USDT default
         minBetAmountPrice = 1 * 1e6; // 1 USDT for price prediction pool
         minBetAmountOddEven = 5 * 1e6; // 5 USDT for odd/even pool
         feePercentage = vm.envOr("FEE_PERCENTAGE", uint256(500)); // 5.00% default
@@ -58,7 +58,7 @@ contract DeployBothScript is BaseDeployScript {
         console.log("------------------------");
         console.log("Deployer:", deployer);
         console.log("Owner:", owner);
-        console.log("Initial Pool Amount:", initialPoolAmount);
+        console.log("Initial Pool Amount:", currentInitialPoolAmount);
         console.log("MinBetAmount (Price):", minBetAmountPrice);
         console.log("MinBetAmount (OddEven):", minBetAmountOddEven);
         console.log("Fee Percentage (basis points):", feePercentage);
@@ -79,7 +79,7 @@ contract DeployBothScript is BaseDeployScript {
         console.log("BitcoinPricePredictionPool deployed at:", pricePredictionPool);
 
         // Initialize Prediction Vault and Pool
-        prediction.initialize(owner, predictionVault, usdtAddress, initialPoolAmount, minBetAmountPrice);
+        prediction.initialize(owner, predictionVault, usdtAddress, minBetAmountPrice);
         vPrediction.initialize(usdtAddress, pricePredictionPool);
         console.log("PricePrediction Pool initialized with minBetAmount:", minBetAmountPrice);
 
@@ -113,8 +113,8 @@ contract DeployBothScript is BaseDeployScript {
                 '    "usdt": "',
                 vm.toString(usdtAddress),
                 '",\n',
-                '    "initialPoolAmount": ',
-                vm.toString(initialPoolAmount),
+                '    "currentInitialPoolAmount": ',
+                vm.toString(currentInitialPoolAmount),
                 ",\n",
                 '    "minBetAmount": ',
                 vm.toString(minBetAmountPrice),

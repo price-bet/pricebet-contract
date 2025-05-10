@@ -351,6 +351,7 @@ contract BitcoinOddEvenBettingPool is
             // unlock vault
             oddEvenVault.unlockBet(owner(), platformFee);
             totalPlatformFees += platformFee;
+
             console.log("totalPool %s totalPlatformFees %s", totalPool, totalPlatformFees);
         }
     }
@@ -396,12 +397,12 @@ contract BitcoinOddEvenBettingPool is
             emit PlatformFeeClaimed(to, safeAmount);
         }
     }
+
     /**
      * @notice Deploy the oddEvenVault contract.
      * @param token_ The token address to be used by the vault.
      * @param vault_ The address of the vault contract.
      */
-
     function deployVault(address token_, address vault_) external onlyOwner whenNotPaused {
         oddEvenVault = IVault(vault_);
         oddEvenVault.initialize(token_, address(this));
@@ -418,7 +419,6 @@ contract BitcoinOddEvenBettingPool is
     }
 
     // ----------- View and Interface Functions -----------
-
     /**
      * @notice Returns all bets of a user for a given round.
      * @param roundId The round ID.

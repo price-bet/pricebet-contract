@@ -26,8 +26,8 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
     /// @notice Vault contract for all user funds and reward management.
     IVault public pricePredictionVault;
 
-    /// @notice Initial pool amount (at contract deployment).
-    uint256 public initialPoolAmount;
+    /// @notice Current pool amount (rollover pool for the next round)
+    uint256 public currentInitialPoolAmount;
 
     /// @notice Contract launch timestamp.
     uint256 public launchTimestamp;
@@ -59,7 +59,7 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
     // ---------------- Events ----------------
 
     /// @notice Emitted when the pool is initialized.
-    event PoolInitialized(uint256 amount, uint256 timestamp);
+    event PoolInitialized(uint256 timestamp);
 
     /// @notice Emitted when a new round starts.
     event RoundStarted(uint256 indexed roundId, uint256 startTime, uint256 endBettingTime, uint256 resultTime);
