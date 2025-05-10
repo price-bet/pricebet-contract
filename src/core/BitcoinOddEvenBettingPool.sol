@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import {console} from "forge-std/console.sol";
+// import {console} from "forge-std/console.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import "../storage/CommonStorage.sol";
 import "../storage/BitcoinOddEvenBettingPoolStorage.sol";
@@ -309,9 +309,9 @@ contract BitcoinOddEvenBettingPool is
                     if (bets[j].betValue == uint256(round.result)) {
                         // Calculate user's share of the winner reward
                         uint256 reward = (winnerReward * bets[j].betCounts) / round.winnerTotalCounts;
-                        console.log(
-                            "winnerTotalCounts %s User %s reward: %s", round.winnerTotalCounts, users[i], reward
-                        );
+                        // console.log(
+                        //     "winnerTotalCounts %s User %s reward: %s", round.winnerTotalCounts, users[i], reward
+                        // );
                         if (reward > 0) {
                             userRewards[users[i]].pendingRewards += reward;
                             userRewards[users[i]].winnerReward += reward;
@@ -351,7 +351,7 @@ contract BitcoinOddEvenBettingPool is
             // unlock vault
             oddEvenVault.unlockBet(owner(), platformFee);
             totalPlatformFees += platformFee;
-            console.log("totalPool %s totalPlatformFees %s", totalPool, totalPlatformFees);
+            // console.log("totalPool %s totalPlatformFees %s", totalPool, totalPlatformFees);
         }
     }
 

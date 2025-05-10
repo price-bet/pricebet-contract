@@ -23,6 +23,13 @@ remappings = [
 verbosity = 4
 
 [rpc_endpoints]
+test = "${TEST_RPC_URL}"
+sepolia = "${SEPOLIA_RPC_URL}"
+bsc = "${BSC_RPC_URL}"
 ethereum = "${ETH_RPC_URL}"
 polygon = "${POLYGON_RPC_URL}"
-bsc = "${BSC_RPC_URL}"
+
+[etherscan]
+key = { key = "${ETHERSCAN_API_KEY}" }
+polygon = { key = "${POLYGONSCAN_API_KEY}" }
+bsc = { key = "${BSCSCAN_API_KEY}" }
