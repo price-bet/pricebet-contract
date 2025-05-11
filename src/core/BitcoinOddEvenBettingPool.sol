@@ -449,7 +449,7 @@ contract BitcoinOddEvenBettingPool is
             uint256 oddPotentialReward,
             uint256 evenPotentialReward,
             uint256 referralRewardTotal,
-            RoundStatus status
+            uint8 status
         )
     {
         Round storage round = rounds[currentRoundId];
@@ -487,7 +487,7 @@ contract BitcoinOddEvenBettingPool is
             oddPotentialReward,
             evenPotentialReward,
             referralRewardTotal,
-            round.status
+            uint8(round.status)
         );
     }
 
@@ -499,7 +499,7 @@ contract BitcoinOddEvenBettingPool is
      * @return endBettingTime The timestamp when betting locks.
      * @return resultTime The timestamp when result is submitted.
      * @return settleTime The timestamp when settlement is allowed.
-     * @return state The current state of the round.
+     * @return status The current status of the round.
      * @return oddTotalCounts Total amount bet on odd.
      * @return evenTotalCounts Total amount bet on even.
      * @return result The result of the round (0 = ODD, 1 = EVEN).
@@ -516,7 +516,7 @@ contract BitcoinOddEvenBettingPool is
             uint256 endBettingTime,
             uint256 resultTime,
             uint256 settleTime,
-            RoundStatus state,
+            uint8 status,
             uint256 oddTotalCounts,
             uint256 evenTotalCounts,
             uint256 result,
@@ -531,7 +531,7 @@ contract BitcoinOddEvenBettingPool is
             round.endBettingTime,
             round.resultTime,
             round.settleTime,
-            round.status,
+            uint8(round.status),
             round.oddTotalCounts,
             round.evenTotalCounts,
             uint256(round.result),
@@ -632,25 +632,6 @@ contract BitcoinOddEvenBettingPool is
         UserStats storage stats = userStats[user];
         return
             (stats.totalBetCounts, stats.totalWins, stats.totalLosses, stats.totalReferrals, stats.totalReferralRewards);
-    }
-
-    /**
-     * @notice Returns the number of unique bettors in a round.
-     * @param roundId The round ID.
-     * @return count Number of unique bettors in the round.
-     */
-    function getRoundBettorCount(uint256 roundId) external view override returns (uint256 count) {
-        return roundUsers[roundId].length;
-    }
-
-    /**
-     * @notice Returns the total bet amount in a round.
-     * @param roundId The round ID.
-     * @return totalBetCounts The total amount bet in the round.
-     */
-    function getRoundTotalBets(uint256 roundId) external view override returns (uint256 totalBetCounts) {
-        Round storage round = rounds[roundId];
-        return round.oddTotalCounts + round.evenTotalCounts;
     }
 
     /**

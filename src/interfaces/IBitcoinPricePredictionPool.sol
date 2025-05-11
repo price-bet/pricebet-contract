@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "./IUserStats.sol";
+import {ICommon} from "./ICommon.sol";
+import {CommonStorage} from "../storage/CommonStorage.sol";
 
 /// @title Interface for Bitcoin Price Prediction Pool
 /// @notice Declares all external user/admin functions for the prediction pool.
-interface IBitcoinPricePredictionPool is IUserStats {
+interface IBitcoinPricePredictionPool is ICommon {
     /// @notice Replenish the pool with additional funds (owner only).
     /// @param amount Amount to add to the pool.
     function replenishPool(uint256 amount) external;
@@ -57,11 +58,6 @@ interface IBitcoinPricePredictionPool is IUserStats {
     /// @return daysElapsed Number of days.
     function getContractRunDays() external view returns (uint256 daysElapsed);
 
-    /// @notice Get the number of bettors for a specific round.
-    /// @param roundId Round ID.
-    /// @return count Number of bettors.
-    function getRoundBettorCount(uint256 roundId) external view returns (uint256 count);
-
     /// @notice Get the number of bettors for a specific price in a round.
     /// @param roundId Round ID.
     /// @param price Predicted price.
@@ -101,6 +97,6 @@ interface IBitcoinPricePredictionPool is IUserStats {
             uint256 totalPool,
             uint256 winnerRewardTotal,
             uint256 winnerReferralReward,
-            CommonStorage.RoundStatus status
+            uint8 status
         );
 }

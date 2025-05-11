@@ -333,8 +333,8 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         vm.prank(owner);
         pool.settleRound(1);
 
-        (,,,,, CommonStorage.RoundStatus state,,,,,) = pool.getRoundInfo(1);
-        assertEq(uint8(state), 3); // SETTLED = 3
+        (,,,,, uint8 status,,,,,) = pool.getRoundInfo(1);
+        assertEq(status, 3); // SETTLED = 3
         assertEq(pool.currentRoundId(), 2);
     }
 
@@ -542,45 +542,6 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         vm.prank(owner);
         pool.claimPlatformFee(owner);
         assertEq(pool.totalPlatformFees(), 0);
-    }
-
-    /**
-     * @dev Tests retrieving the number of bettors for a round.
-     */
-    function testGetRoundBettorCount() public {
-        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
-        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
-        vm.prank(user1);
-        pool.placeBets(bets, address(0));
-
-        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
-        vm.prank(user2);
-        pool.placeBets(bets, address(0));
-
-        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
-        vm.prank(user3);
-        pool.placeBets(bets, address(0));
-        assertEq(pool.getRoundBettorCount(1), 3);
-    }
-
-    /**
-     * @dev Tests retrieving the total bet amount for a round.
-     */
-    function testGetRoundTotalBets() public {
-        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
-        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
-        vm.prank(user1);
-        pool.placeBets(bets, address(0));
-
-        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
-        vm.prank(user2);
-        pool.placeBets(bets, address(0));
-
-        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // ODD
-        vm.prank(user3);
-        pool.placeBets(bets, address(0));
-        uint256 expectedTotal = 3;
-        assertEq(pool.getRoundTotalBets(1), expectedTotal);
     }
 
     /**

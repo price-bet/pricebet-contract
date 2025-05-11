@@ -7,7 +7,7 @@ import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/Pau
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IVault} from "../interfaces/IVault.sol";
-import {IUserStats} from "../interfaces/IUserStats.sol";
+import {ICommon} from "../interfaces/ICommon.sol";
 import {CommonStorage} from "../storage/CommonStorage.sol";
 
 /**
@@ -21,7 +21,7 @@ abstract contract CommonPool is
     OwnableUpgradeable,
     ReentrancyGuardUpgradeable,
     CommonStorage,
-    IUserStats
+    ICommon
 {
     // Constants
     uint256 public constant SECONDS_PER_DAY = 86400;
@@ -58,7 +58,6 @@ abstract contract CommonPool is
         usdtToken = IERC20(_usdtToken);
         vault = IVault(_vault);
         minBetAmount = _minBetAmount;
-        launchTimestamp = block.timestamp;
         referralBetPercentage = _referralBetPercentage;
         maxBetsPerRound = 20; // Default value
     }
@@ -195,6 +194,15 @@ abstract contract CommonPool is
         netProfit = int256(stats.totalWins * minBetAmount) - int256(totalBetAmount);
         profitPercentage = (netProfit * 10000) / int256(totalBetAmount);
         return (netProfit, profitPercentage);
+    }
+
+    /**
+     * @notice Get the number of bettors for a specific round.
+     * @param _roundId Round ID.
+     * @return Number of bettors.
+     */
+    function getRoundBettorCount(uint256 _roundId) external view returns (uint256) {
+        return roundBettors[_roundId].length;
     }
 
     /**

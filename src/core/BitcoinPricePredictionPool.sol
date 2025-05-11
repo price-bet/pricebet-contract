@@ -630,7 +630,7 @@ contract BitcoinPricePredictionPool is
             uint256 totalPool,
             uint256 winnerRewardTotal,
             uint256 winnerReferralReward,
-            CommonStorage.RoundStatus status
+            uint8 status
         )
     {
         Round storage round = rounds[currentRoundId];
@@ -644,7 +644,7 @@ contract BitcoinPricePredictionPool is
         // Calculate winner referral reward
         winnerReferralReward = (totalPool * WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
 
-        return (currentRoundId, totalPool, winnerRewardTotal, winnerReferralReward, round.status);
+        return (currentRoundId, totalPool, winnerRewardTotal, winnerReferralReward, uint8(round.status));
     }
 
     /**
@@ -725,15 +725,6 @@ contract BitcoinPricePredictionPool is
      */
     function getContractRunDays() external view returns (uint256) {
         return (block.timestamp - launchTimestamp) / SECONDS_PER_DAY;
-    }
-
-    /**
-     * @notice Get the number of bettors for a specific round.
-     * @param _roundId Round ID.
-     * @return Number of bettors.
-     */
-    function getRoundBettorCount(uint256 _roundId) external view returns (uint256) {
-        return roundBettors[_roundId].length;
     }
 
     /**

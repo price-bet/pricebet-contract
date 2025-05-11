@@ -114,9 +114,10 @@ abstract contract BaseDeployScript is Script {
     /**
      * @dev Converts a string to uppercase (ASCII only).
      */
+
     function _uppercase(string memory str) internal pure returns (string memory) {
         bytes memory bStr = bytes(str);
-        for (uint i = 0; i < bStr.length; i++) {
+        for (uint256 i = 0; i < bStr.length; i++) {
             if ((uint8(bStr[i]) >= 97) && (uint8(bStr[i]) <= 122)) {
                 bStr[i] = bytes1(uint8(bStr[i]) - 32);
             }

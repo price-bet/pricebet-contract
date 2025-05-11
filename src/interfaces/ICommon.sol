@@ -4,11 +4,11 @@ pragma solidity ^0.8.20;
 import {CommonStorage} from "../storage/CommonStorage.sol";
 
 /**
- * @title IUserStats
+ * @title ICommon
  * @dev Common interface for user statistics across betting pools.
  *      Contains shared user-related state queries.
  */
-interface IUserStats {
+interface ICommon {
     /// @notice Place multiple bets for the current round.
     /// @param _bets Array of bet values (one per bet).
     /// @param referrer Referrer address (zero address if none).
