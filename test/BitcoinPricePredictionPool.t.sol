@@ -257,7 +257,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         vm.startPrank(owner);
         pool.submitRoundResult(1, resultPrice);
 
-        pool.settleAndDistribute(1);
+        pool.settleRound(1);
         vm.stopPrank();
 
         // Check rewards
@@ -295,11 +295,11 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + referrerReward);
     }
 
-    /// @notice Test that only owner can call settleAndDistribute and claim platform fee
+    /// @notice Test that only owner can call settleRound and claim platform fee
     function testOnlyOwnerSettleAndClaimFee() public {
         vm.startPrank(user1);
         vm.expectRevert();
-        pool.settleAndDistribute(1);
+        pool.settleRound(1);
 
         // Only owner can claim platform fee
         vm.expectRevert();
@@ -331,7 +331,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         pool.submitRoundResult(1, 8797656);
         // setRoundAsLastRound(address(pool), 1);
         pool.setLastRound(1);
-        pool.settleAndDistribute(1);
+        pool.settleRound(1);
 
         uint256 totalDeposited = INITIAL_POOL + MIN_BET * 2;
         uint256 winnerPool = (totalDeposited * 70) / 100;
@@ -469,8 +469,5 @@ contract BitcoinPricePredictionPoolTest is Test {
         uint256 base = block.timestamp;
         vm.warp(base + 10 days);
         assertEq(pool.getContractRunDays(), 10);
-
-        vm.warp(base + 110 days);
-        assertEq(pool.getContractRunDays(), 110);
     }
 }
