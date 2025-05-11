@@ -4,15 +4,23 @@ pragma solidity ^0.8.20;
 import {CommonStorage} from "../storage/CommonStorage.sol";
 
 /**
- * @title IUserStats
+ * @title ICommon
  * @dev Common interface for user statistics across betting pools.
  *      Contains shared user-related state queries.
  */
-interface IUserStats {
+interface ICommon {
     /// @notice Place multiple bets for the current round.
     /// @param _bets Array of bet values (one per bet).
     /// @param referrer Referrer address (zero address if none).
     function placeBets(CommonStorage.Bet[] calldata _bets, address referrer) external;
+
+    /**
+     * @dev Get all bets placed by a user in a specific round.
+     * @param roundId The round identifier.
+     * @param user The address of the user.
+     * @return Array of Bet structs for the user in the round.
+     */
+    function getUserBets(uint256 roundId, address user) external view returns (CommonStorage.Bet[] memory);
 
     /// @notice Claim the accumulated platform fee (owner only).
     /// @param to Address to receive the platform fee.

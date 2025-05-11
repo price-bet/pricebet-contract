@@ -2,12 +2,13 @@
 pragma solidity ^0.8.20;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-
+import {IVault} from "../interfaces/IVault.sol";
 /**
  * @title CommonStorage
  * @dev Contains shared enums, structs, storage variables, and events for betting pools.
  */
-abstract contract CommonStorage {
+
+contract CommonStorage {
     /**
      * @dev Enum for round state
      */
@@ -54,11 +55,25 @@ abstract contract CommonStorage {
     /// @notice Current round ID
     uint256 public currentRoundId;
 
+    // Constants
+    uint256 public constant SECONDS_PER_DAY = 86400;
+    uint256 public constant MAX_DURATION_DAYS = 200;
+
+    // Vault and token references
+    IVault public vault;
+
+    // Pool configuration
+    uint256 public launchTimestamp;
+    uint256 public maxBetsPerRound;
+
     /// @notice Percentage denominator (10000 = 100%)
     uint256 public constant PERCENTAGE_DENOMINATOR = 10000;
 
     /// @notice winner referral percentage
     uint256 public constant WINNER_REFERRAL_PERCENTAGE = 500; // 5% pool for  prediction
+
+    /// @notice winner percentage
+    uint256 public WINNER_PERCENTAGE;
 
     /// @notice Mapping of user rewards (including pending and referral rewards)
     mapping(address => UserRewards) public userRewards;
@@ -71,6 +86,9 @@ abstract contract CommonStorage {
 
     /// @notice Mapping from round ID to all bettor addresses.
     mapping(uint256 => address[]) public roundBettors;
+
+    // Mapping of user bets: roundId => user => bets[]
+    mapping(uint256 => mapping(address => Bet[])) public userBets;
 
     /// @notice Platform fee percentage
     uint256 public platformFeePercentage;
@@ -85,6 +103,7 @@ abstract contract CommonStorage {
     uint256 public minBetAmount;
 
     // --------------------- Common Events ---------------------
+    event MaxBetsPerRoundChanged(uint256 newMaxBets);
 
     /// @notice Emitted when a user claims rewards
     event RewardClaimed(address indexed user, uint256 amount);
@@ -103,8 +122,4 @@ abstract contract CommonStorage {
 
     /// @notice Emitted when a new vault is created
     event VaultCreated(address underlyingToken, address vault);
-
-    function getWinnerPercentage() public pure virtual returns (uint256) {
-        return 9000;
-    }
 }

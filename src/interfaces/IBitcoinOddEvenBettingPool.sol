@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "../storage/BitcoinOddEvenBettingPoolStorage.sol";
-import "./IUserStats.sol";
+import {ICommon} from "./ICommon.sol";
 import {CommonStorage} from "../storage/CommonStorage.sol";
 
 /**
@@ -11,18 +10,7 @@ import {CommonStorage} from "../storage/CommonStorage.sol";
  *      Only function declarations, no struct/enum definitions.
  *      This version is optimized for the simplified betting model (no poolType, only odd/even).
  */
-interface IBitcoinOddEvenBettingPool is IUserStats {
-    /**
-     * @dev Get all bets placed by a user in a specific round.
-     * @param roundId The round identifier.
-     * @param user The address of the user.
-     * @return Array of Bet structs for the user in the round.
-     */
-    function getUserBets(uint256 roundId, address user)
-        external
-        view
-        returns (BitcoinOddEvenBettingPoolStorage.Bet[] memory);
-
+interface IBitcoinOddEvenBettingPool is ICommon {
     /**
      * @dev Get detailed information for a specific round.
      * @param roundId The round identifier.
@@ -31,7 +19,7 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
      * @return endBettingTime Betting lock timestamp.
      * @return resultTime Result reveal timestamp.
      * @return settleTime Settlement timestamp.
-     * @return state Current round state.
+     * @return status Current round status.
      * @return oddTotalCounts Total amount bet on odd.
      * @return evenTotalCounts Total amount bet on even.
      * @return result The result (odd/even).
@@ -47,7 +35,7 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
             uint256 endBettingTime,
             uint256 resultTime,
             uint256 settleTime,
-            CommonStorage.RoundStatus state,
+            uint8 status,
             uint256 oddTotalCounts,
             uint256 evenTotalCounts,
             uint256 result,
@@ -79,20 +67,6 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
         );
 
     /**
-     * @dev Get the number of unique bettors in a round.
-     * @param roundId The round identifier.
-     * @return Number of unique bettors.
-     */
-    function getRoundBettorCount(uint256 roundId) external view returns (uint256);
-
-    /**
-     * @dev Get the total amount bet in a round.
-     * @param roundId The round identifier.
-     * @return Total amount bet.
-     */
-    function getRoundTotalBets(uint256 roundId) external view returns (uint256);
-
-    /**
      * @notice Get the current round's reward information
      * @return roundId Current round ID
      * @return totalPool Total pool amount (odd + even bets)
@@ -112,6 +86,6 @@ interface IBitcoinOddEvenBettingPool is IUserStats {
             uint256 oddPotentialReward,
             uint256 evenPotentialReward,
             uint256 referralRewardTotal,
-            CommonStorage.RoundStatus status
+            uint8 status
         );
 }
