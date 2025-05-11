@@ -68,11 +68,6 @@ contract BitcoinPricePredictionPool is
      * @notice Start a new prediction round for internal use.
      */
     function _startNewRound() internal {
-        // Only the owner or the contract itself can start a new round
-        if (msg.sender != owner() && msg.sender != address(this)) {
-            revert("Not authorized");
-        }
-
         // If not the first round, ensure the previous round has ended
         if (currentRoundId > 0) {
             Round storage lastRound = rounds[currentRoundId];
