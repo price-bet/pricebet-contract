@@ -8,13 +8,7 @@ import {IVault} from "../interfaces/IVault.sol";
  * @dev Contains enums, structs, storage variables, and events for BitcoinOddEvenBettingPool.
  */
 
-abstract contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
-    // Enum for bet type: ODD or EVEN
-    enum BetType {
-        ODD,
-        EVEN
-    }
-
+contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
     /**
      * @dev Struct for round information.
      */
@@ -33,23 +27,18 @@ abstract contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
         uint256 winnerTotalCounts; // Total winning bet counts
     }
 
-    /// @notice Vault contract for all user funds and reward management.
-    IVault public oddEvenVault;
+    // Enum for bet type: ODD or EVEN
+    enum BetType {
+        ODD,
+        EVEN
+    }
 
-    // Round duration (default 30 minutes)
     uint256 public roundDuration;
-
     // Mapping of round information
     mapping(uint256 => Round) public rounds;
 
-    // Mapping of user bets: roundId => user => bets[]
-    mapping(uint256 => mapping(address => Bet[])) public userBets;
-
     // Mapping of round users: roundId => users[]
     mapping(uint256 => address[]) public roundUsers;
-
-    // Mapping of admin addresses
-    mapping(address => bool) public admins;
 
     // ----------- Events -----------
 
@@ -61,6 +50,4 @@ abstract contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
     event ResultSubmitted(uint256 indexed roundId, BetType result, uint256 bitcoinPrice, uint256 digitSum);
     event RoundSettled(uint256 indexed roundId, uint256 poolTotal, uint256 platformFees);
     event RoundDurationUpdated(uint256 oldDuration, uint256 newDuration);
-    event AdminAdded(address indexed admin);
-    event AdminRemoved(address indexed admin);
 }

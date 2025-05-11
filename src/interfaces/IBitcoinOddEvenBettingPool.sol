@@ -12,14 +12,6 @@ import {CommonStorage} from "../storage/CommonStorage.sol";
  */
 interface IBitcoinOddEvenBettingPool is ICommon {
     /**
-     * @dev Get all bets placed by a user in a specific round.
-     * @param roundId The round identifier.
-     * @param user The address of the user.
-     * @return Array of Bet structs for the user in the round.
-     */
-    function getUserBets(uint256 roundId, address user) external view returns (CommonStorage.Bet[] memory);
-
-    /**
      * @dev Get detailed information for a specific round.
      * @param roundId The round identifier.
      * @return id Round id.

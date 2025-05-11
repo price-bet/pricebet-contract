@@ -66,8 +66,6 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         pool.initialize(
             owner, address(mockUSDT), address(vault), PLATFORM_FEE_PERCENTAGE, REFERRAL_PERCENTAGE, minBetAmount
         );
-        // Add admin
-        pool.addAdmin(admin);
         vm.stopPrank();
 
         // Mint USDT to test users and approve Vault for betting
@@ -88,8 +86,6 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         assertEq(address(pool.usdtToken()), address(mockUSDT));
         assertEq(pool.referralBetPercentage(), REFERRAL_PERCENTAGE);
         assertEq(pool.currentRoundId(), 1);
-        assertTrue(pool.admins(admin));
-
         // Check first round info
         (
             uint256 id,
@@ -267,25 +263,6 @@ contract BitcoinOddEvenBettingPoolTest is Test {
     }
 
     /**
-     * @dev Tests that an admin can lock the round.
-     */
-    function testAdminCanLockRound() public {
-        vm.prank(admin);
-        pool.lockRound();
-        (,,,, uint8 status,,) = pool.getCurrentRound();
-        assertEq(status, 1); // LOCKED = 1
-    }
-
-    /**
-     * @dev Tests that a non-admin cannot lock the round.
-     */
-    function testNonAdminCannotLockRound() public {
-        vm.prank(user1);
-        vm.expectRevert("Caller is not admin");
-        pool.lockRound();
-    }
-
-    /**
      * @dev Tests submitting a result for a round.
      */
     function testSubmitResult() public {
@@ -335,7 +312,7 @@ contract BitcoinOddEvenBettingPoolTest is Test {
 
         (,,,,, uint8 status,,,,,) = pool.getRoundInfo(1);
         assertEq(status, 3); // SETTLED = 3
-        assertEq(pool.currentRoundId(), 2);
+        assertEq(pool.currentRoundId(), 1);
     }
 
     /**
@@ -412,8 +389,8 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         (uint256 pendingRewards,,,,) = pool.getUserRewards(user2);
         assertEq(pendingRewards, 0);
         vm.prank(user2);
-        vm.expectRevert("No rewards to claim");
-        pool.claimRewards(pendingRewards);
+        vm.expectRevert("Insufficient pending rewards");
+        pool.claimRewards(1);
     }
 
     /**
@@ -465,26 +442,6 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         vm.prank(owner);
         pool.setReferralPercentage(newReferralPercentage);
         assertEq(pool.referralBetPercentage(), newReferralPercentage);
-    }
-
-    /**
-     * @dev Tests admin management: adding, removing, and permission checks.
-     */
-    function testAdminManagement() public {
-        address newAdmin = address(101);
-        vm.prank(owner);
-        pool.addAdmin(newAdmin);
-        assertTrue(pool.admins(newAdmin));
-
-        vm.prank(newAdmin);
-        pool.lockRound();
-
-        vm.prank(owner);
-        pool.removeAdmin(newAdmin);
-        assertFalse(pool.admins(newAdmin));
-        vm.prank(newAdmin);
-        vm.expectRevert("Caller is not admin");
-        pool.lockRound();
     }
 
     /**
@@ -563,6 +520,8 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         vm.prank(owner);
         pool.settleRound(1);
 
+        vm.prank(owner);
+        pool.startNewRound();
         assertEq(pool.currentRoundId(), 2);
 
         bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
@@ -590,12 +549,12 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         (,,, uint256 resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
 
-        uint256 bitcoinPrice1 = 12345 * 10 ** 2; // digit sum: 15 (odd)
+        uint256 bitcoinPrice1 = 12345 * 10 ** 2;
         vm.prank(owner);
         pool.submitRoundResult(1, bitcoinPrice1);
         // Get round info and check result
         (,,,,,,,, uint256 result1,, uint256 digitSum1) = pool.getRoundInfo(1);
-        assertEq(result1, 1); //EVEN
+        assertEq(result1, 1);
         assertEq(digitSum1, 15);
 
         // Complete round 1 and start round 2
@@ -605,6 +564,8 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         pool.settleRound(1);
 
         // Round 2: EVEN
+        vm.prank(owner);
+        pool.startNewRound();
         bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
         pool.placeBets(bets, address(0));
@@ -613,13 +574,13 @@ contract BitcoinOddEvenBettingPoolTest is Test {
         (,,, resultTime,,,) = pool.getCurrentRound();
         vm.warp(resultTime + 1);
 
-        uint256 bitcoinPrice2 = 65432 * 10 ** 2; // digit sum: 20 (odd)
+        uint256 bitcoinPrice2 = 65432 * 10 ** 2;
         vm.prank(owner);
         pool.submitRoundResult(2, bitcoinPrice2);
 
         // Get round info and check result
         (,,,,,,,, uint256 result2,, uint256 digitSum2) = pool.getRoundInfo(2);
-        assertEq(result2, 0); //ODD
+        assertEq(result2, 0);
         assertEq(digitSum2, 20);
     }
 

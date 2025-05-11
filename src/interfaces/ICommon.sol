@@ -14,6 +14,14 @@ interface ICommon {
     /// @param referrer Referrer address (zero address if none).
     function placeBets(CommonStorage.Bet[] calldata _bets, address referrer) external;
 
+    /**
+     * @dev Get all bets placed by a user in a specific round.
+     * @param roundId The round identifier.
+     * @param user The address of the user.
+     * @return Array of Bet structs for the user in the round.
+     */
+    function getUserBets(uint256 roundId, address user) external view returns (CommonStorage.Bet[] memory);
+
     /// @notice Claim the accumulated platform fee (owner only).
     /// @param to Address to receive the platform fee.
     function claimPlatformFee(address to) external;
