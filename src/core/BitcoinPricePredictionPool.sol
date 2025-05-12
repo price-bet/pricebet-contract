@@ -266,7 +266,7 @@ contract BitcoinPricePredictionPool is
      *         Platform fee is recorded and can be rolled over to the next round as the base pool.
      * @param _roundId The round to settle and record rewards for.
      */
-    function settleAndDistribute(uint256 _roundId) external onlyOwner nonReentrant {
+    function settleRound(uint256 _roundId) external onlyOwner nonReentrant {
         Round storage round = rounds[_roundId];
 
         require(round.status == RoundStatus.RESULTED, "Round not resulted");
