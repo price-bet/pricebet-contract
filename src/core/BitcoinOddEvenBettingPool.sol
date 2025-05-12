@@ -233,6 +233,8 @@ contract BitcoinOddEvenBettingPool is
         }
 
         emit ResultSubmitted(_roundId, result, _bitcoinPrice, digitSum);
+
+        //
     }
 
     /**
@@ -249,11 +251,20 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @notice Settle the current round, distribute rewards, and create a new round.
+     * @notice Settle the current round, distribute rewards, external use for owner.
      * @dev Rewards are credited to users' pendingRewards, not transferred directly.
      * @param _roundId The round to settle and record rewards for.
      */
     function settleRound(uint256 _roundId) external onlyOwner {
+        _settleRound(_roundId);
+    }
+
+    /**
+     * @notice Settle the current round, distribute rewards, internal use.
+     * @dev Rewards are credited to users' pendingRewards, not transferred directly.
+     * @param _roundId The round to settle and record rewards for.
+     */
+    function _settleRound(uint256 _roundId) internal {
         Round storage round = rounds[_roundId];
         require(round.status == RoundStatus.RESULTED, "Round result not submitted");
 
@@ -264,11 +275,6 @@ contract BitcoinOddEvenBettingPool is
         _distributeRewards(_roundId);
 
         emit RoundSettled(_roundId, round.oddTotalCounts + round.evenTotalCounts, totalPlatformFees);
-
-        //TODO
-        // if (_roundId == currentRoundId && block.timestamp >= round.settleTime) {
-        //     _startNewRound();
-        // }
     }
 
     /**

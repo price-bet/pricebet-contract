@@ -230,6 +230,9 @@ contract BitcoinPricePredictionPool is
         }
 
         emit RoundResulted(_roundId, _resultPrice, round.hasWinner, round.winnerCount);
+
+        // Settle the round and distribute rewards
+        _settleRound(_roundId);
     }
 
     /**
@@ -262,11 +265,21 @@ contract BitcoinPricePredictionPool is
 
     /**
      * @notice Settle and distribute rewards for a round according to Pool 1 scheme.
-     *         All rewards are unlocked in the Vault via unlockBet.
+     *         All rewards are unlocked in the Vault via unlockBet. external
      *         Platform fee is recorded and can be rolled over to the next round as the base pool.
      * @param _roundId The round to settle and record rewards for.
      */
     function settleRound(uint256 _roundId) external onlyOwner nonReentrant {
+        _settleRound(_roundId);
+    }
+
+    /**
+     * @notice Settle and distribute rewards for a round according to Pool 1 scheme.
+     *         All rewards are unlocked in the Vault via unlockBet. internal use
+     *         Platform fee is recorded and can be rolled over to the next round as the base pool.
+     * @param _roundId The round to settle and record rewards for.
+     */
+    function _settleRound(uint256 _roundId) internal {
         Round storage round = rounds[_roundId];
 
         require(round.status == RoundStatus.RESULTED, "Round not resulted");

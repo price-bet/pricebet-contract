@@ -92,5 +92,7 @@ interface ICommon {
     function setMinBetAmount(uint256 minBetAmount) external;
 
     function submitRoundResult(uint256 _roundId, uint256 _resultPrice) external;
-    function settleRound(uint256 _roundId) external;
+
+    /// @notice start new round on the base of last round.
+    function startNewRound() external;
 }
