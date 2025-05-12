@@ -90,4 +90,7 @@ interface ICommon {
     /// @notice Set the minimum bet amount (owner only).
     /// @param minBetAmount New minimum bet amount.
     function setMinBetAmount(uint256 minBetAmount) external;
+
+    function submitRoundResult(uint256 _roundId, uint256 _resultPrice) external;
+    function settleRound(uint256 _roundId) external;
 }
