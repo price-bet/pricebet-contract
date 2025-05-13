@@ -234,7 +234,8 @@ contract BitcoinOddEvenBettingPool is
 
         emit ResultSubmitted(_roundId, result, _bitcoinPrice, digitSum);
 
-        //
+        // auto settle after receive the price.
+        _settleRound(_roundId);
     }
 
     /**

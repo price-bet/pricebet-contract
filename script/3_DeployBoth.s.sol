@@ -69,6 +69,9 @@ contract DeployBothScript is BaseDeployScript {
         usdtAddress = deployOrGetUSDT();
         console.log("USDT Address:", usdtAddress);
 
+        btcPriceFeed = deployOrGetBTCPriceFeed();
+        console.log("btcPriceFeed Address:", btcPriceFeed);
+
         // --- Deploy Vault and Pool for Bitcoin Price Prediction ---
         Vault vPrediction = new Vault();
         predictionVault = address(vPrediction);
@@ -79,7 +82,7 @@ contract DeployBothScript is BaseDeployScript {
         console.log("BitcoinPricePredictionPool deployed at:", pricePredictionPool);
 
         // Initialize Prediction Vault and Pool
-        prediction.initialize(owner, predictionVault, usdtAddress, minBetAmountPrice);
+        prediction.initialize(owner, predictionVault, usdtAddress, minBetAmountPrice, btcPriceFeed);
         vPrediction.initialize(usdtAddress, pricePredictionPool);
         console.log("PricePrediction Pool initialized with minBetAmount:", minBetAmountPrice);
 

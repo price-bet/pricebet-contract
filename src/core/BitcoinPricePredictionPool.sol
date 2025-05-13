@@ -48,12 +48,16 @@ contract BitcoinPricePredictionPool is
      * @param _vault Vault contract address
      * @param _usdtToken USDT token contract address
      * @param _minBetAmount Minimum bet amount
+     * @param _btcPriceFeed Chainlink BTC/USD price feed address
      */
-    function initialize(address _owner, address _vault, address _usdtToken, uint256 _minBetAmount)
-        external
-        initializer
-    {
-        address _btcPriceFeed = 0x1b44F3514812d835EB1BDB0acB33d3fA3351Ee43; // Sepolia BTC/USD price feed
+    function initialize(
+        address _owner,
+        address _vault,
+        address _usdtToken,
+        uint256 _minBetAmount,
+        address _btcPriceFeed
+    ) external initializer {
+        // address _btcPriceFeed = 0x1b44F3514812d835EB1BDB0acB33d3fA3351Ee43; // Sepolia BTC/USD price feed
         require(_owner != address(0), "Invalid owner address");
         require(_btcPriceFeed != address(0), "Invalid price feed address");
 
@@ -101,19 +105,18 @@ contract BitcoinPricePredictionPool is
      * @param performData Encoded action data
      */
     function performUpkeep(bytes calldata performData) external override {
-        (uint8 actionType, uint256 roundId) = abi.decode(performData, (uint8, uint256));
-        Action action = Action(actionType);
+        (uint8 action, uint256 roundId) = abi.decode(performData, (uint8, uint256));
         emit AutomationCheckPerformed(roundId, block.timestamp, action);
         require(roundId == currentRoundId, "Invalid roundId");
 
-        if (action == Action.LOCK) {
+        if (action == uint8(Action.LOCK)) {
             _lockRound(roundId);
-        } else if (action == Action.REVEAL_SETTLE) {
+        } else if (action == uint8(Action.REVEAL_SETTLE)) {
             _revealAndSettle(roundId);
-        } else if (action == Action.START_NEXT) {
+        } else if (action == uint8(Action.START_NEXT)) {
             _startNewRound();
         } else {
-            revert("Unknown action");
+            revert Errors.UnknownAction();
         }
     }
     /**
@@ -172,8 +175,14 @@ contract BitcoinPricePredictionPool is
      */
     function getLatestBTCPrice() external view returns (uint256 price, uint256 timestamp) {
         (, int256 answer,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
+        console.log("block.timestamp=%u, updatedAt=%u", block.timestamp, updatedAt);
+        require(block.timestamp >= updatedAt, "oracle time in future");
         if (answer <= 0) revert Errors.InvalidPriceFeed();
-        if (updatedAt < block.timestamp - 3600) revert Errors.StalePrice();
+        console.log("block.timestamp=%u, updatedAt=%u, updatedAt+3600=%u", block.timestamp, updatedAt, updatedAt + 3600);
+
+        if (block.timestamp > updatedAt + 3600) {
+            revert Errors.StalePrice();
+        }
         return (uint256(answer), updatedAt);
     }
 

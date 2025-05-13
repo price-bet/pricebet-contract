@@ -31,7 +31,6 @@ contract DeployOddEvenPoolScript is BaseDeployScript {
 
         // Read or set default values for pool-specific parameters
         minBetAmount = vm.envOr("MIN_BET_AMOUNT", uint256(5 * 1e6)); // Default: 1 USDT
-        feePercentage = vm.envOr("FEE_PERCENTAGE", uint256(500)); // Default: 5.00%
         referralBetPercentage = vm.envOr("REFERRAL_PERCENTAGE", uint256(500)); // Default: 5.00%
         // Read Vault address from environment if provided
         vaultAddress = vm.envOr("VAULT_ADDRESS", address(0));

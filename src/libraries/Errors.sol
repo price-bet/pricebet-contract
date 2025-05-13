@@ -38,4 +38,5 @@ library Errors {
     error NotAuthorized();
     error InvalidAmount();
     error TransferFailed();
+    error UnknownAction();
 }

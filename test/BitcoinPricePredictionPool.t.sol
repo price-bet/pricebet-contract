@@ -4,19 +4,21 @@ pragma solidity ^0.8.20;
 import "forge-std/Test.sol";
 import "../src/core/Vault.sol";
 import "../src/core/BitcoinPricePredictionPool.sol";
+import "../src/libraries/Errors.sol";
 import {BitcoinPricePredictionPoolStorage} from "../src/storage/BitcoinPricePredictionPoolStorage.sol";
 import {CommonStorage} from "../src/storage/CommonStorage.sol";
 import "./mocks/MockUSDT.sol";
+import "./mocks/MockOracle.sol";
 
 /**
  * @title BitcoinPricePredictionPoolTest
  * @notice Comprehensive test suite for the BitcoinPricePredictionPool contract.
  *         All test cases are fully documented using JSdoc-style comments for clarity and maintainability.
  */
-contract BitcoinPricePredictionPoolTest is Test {
+contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
     BitcoinPricePredictionPool public pool;
     MockUSDT public mockUSDT;
-    Vault public vault;
+    MockOracle public mockOracle;
 
     // Test accounts
     address public owner = address(1);
@@ -31,7 +33,7 @@ contract BitcoinPricePredictionPoolTest is Test {
 
     /**
      * @notice Sets up the test environment before each test case.
-     * @dev Deploys mock USDT, Vault, and pool contracts. Mints and approves test funds for all actors.
+     * @dev Deploys mock USDT, Vault, pool, and MockOracle contracts. Mints and approves test funds for all actors.
      */
     function setUp() public {
         vm.startPrank(owner);
@@ -43,6 +45,9 @@ contract BitcoinPricePredictionPoolTest is Test {
         // Mint USDT to owner
         mockUSDT.mint(owner, 10000 * 10 ** 6);
 
+        // Deploy MockOracle
+        mockOracle = new MockOracle();
+
         // Deploy prediction pool contract
         pool = new BitcoinPricePredictionPool();
 
@@ -53,7 +58,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         mockUSDT.approve(address(vault), type(uint256).max);
 
         // Initialize the pool with correct parameter order and count
-        pool.initialize(owner, address(vault), address(mockUSDT), MIN_BET);
+        pool.initialize(owner, address(vault), address(mockUSDT), MIN_BET, address(mockOracle));
         pool.replenishPool(INITIAL_POOL);
 
         vm.stopPrank();
@@ -70,21 +75,29 @@ contract BitcoinPricePredictionPoolTest is Test {
         }
     }
 
-    function _makeBet(uint256 betCounts, uint256 betValue) internal pure returns (CommonStorage.Bet[] memory) {
-        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
-        bets[0] = CommonStorage.Bet({betCounts: betCounts, betValue: betValue});
+    /**
+     * @notice Helper to create a single bet array.
+     * @param betCounts The number of bets.
+     * @param betValue The bet value/price.
+     * @return bets Array of Bet struct.
+     */
+    function _makeBet(uint256 betCounts, uint256 betValue) internal pure returns (Bet[] memory) {
+        Bet[] memory bets = new Bet[](1);
+        bets[0] = Bet({betCounts: betCounts, betValue: betValue});
         return bets;
     }
 
-    function _makeBets(uint256[] memory betCounts, uint256[] memory betValues)
-        internal
-        pure
-        returns (CommonStorage.Bet[] memory)
-    {
+    /**
+     * @notice Helper to create a bet array from arrays of counts and values.
+     * @param betCounts Array of bet counts.
+     * @param betValues Array of bet values/prices.
+     * @return bets Array of Bet struct.
+     */
+    function _makeBets(uint256[] memory betCounts, uint256[] memory betValues) internal pure returns (Bet[] memory) {
         require(betCounts.length == betValues.length, "length mismatch");
-        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](betCounts.length);
+        Bet[] memory bets = new Bet[](betCounts.length);
         for (uint256 i = 0; i < betCounts.length; i++) {
-            bets[i] = CommonStorage.Bet({betCounts: betCounts[i], betValue: betValues[i]});
+            bets[i] = Bet({betCounts: betCounts[i], betValue: betValues[i]});
         }
         return bets;
     }
@@ -112,7 +125,7 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         assertEq(id, 1);
         assertEq(totalBetCounts, 0);
-        assertEq(uint256(status), uint256(CommonStorage.RoundStatus.BETTING));
+        assertEq(uint256(status), uint256(RoundStatus.BETTING));
         assertFalse(isLastRound);
         assertFalse(isClosestMode);
     }
@@ -122,7 +135,7 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Validates user bet storage and round updates.
      */
     function testPlaceSingleBet() public {
-        CommonStorage.Bet[] memory bets = _makeBet(1, 8797656);
+        Bet[] memory bets = _makeBet(1, 8797656);
 
         vm.prank(user1);
         pool.placeBets(bets, address(0));
@@ -132,7 +145,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(id, 1);
         assertEq(totalBetCounts, 1);
 
-        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
+        Bet[] memory userBets = pool.getUserBets(1, user1);
         assertEq(userBets.length, 1);
         assertEq(userBets[0].betCounts, 1);
         assertEq(userBets[0].betValue, 8797656);
@@ -151,13 +164,13 @@ contract BitcoinPricePredictionPoolTest is Test {
         prices[0] = 8797656;
         prices[1] = 8800000;
         prices[2] = 8700000;
-        CommonStorage.Bet[] memory bets = _makeBets(counts, prices);
+        Bet[] memory bets = _makeBets(counts, prices);
         vm.prank(user1);
         pool.placeBets(bets, address(0));
         (uint256 id,,,, uint256 totalBetCounts,,,) = pool.getCurrentRound();
         assertEq(id, 1);
         assertEq(totalBetCounts, 3);
-        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
+        Bet[] memory userBets = pool.getUserBets(1, user1);
         assertEq(userBets.length, 3);
         for (uint256 i = 0; i < 3; i++) {
             assertEq(userBets[i].betCounts, 1);
@@ -177,7 +190,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         counts[1] = 1;
         prices[0] = 8797656;
         prices[1] = 8800000;
-        CommonStorage.Bet[] memory bets = _makeBets(counts, prices);
+        Bet[] memory bets = _makeBets(counts, prices);
 
         vm.prank(user1);
         pool.placeBets(bets, referrer);
@@ -186,7 +199,7 @@ contract BitcoinPricePredictionPoolTest is Test {
         address recordedReferrer = pool.userReferrers(user1);
         assertEq(recordedReferrer, referrer, "Referrer should be recorded on first bet");
         // Check that user1's bets are recorded for round 1
-        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
+        Bet[] memory userBets = pool.getUserBets(1, user1);
 
         assertEq(userBets.length, 2, "User should have 2 bets recorded");
 
@@ -206,7 +219,7 @@ contract BitcoinPricePredictionPoolTest is Test {
             counts[i] = 1;
             prices[i] = 8700000 + i;
         }
-        CommonStorage.Bet[] memory bets = _makeBets(counts, prices);
+        Bet[] memory bets = _makeBets(counts, prices);
 
         vm.startPrank(user1);
         vm.expectRevert();
@@ -219,7 +232,7 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Expects revert if referrer equals bettor address.
      */
     function testCannotReferSelf() public {
-        CommonStorage.Bet[] memory bets = _makeBet(1, 8797656);
+        Bet[] memory bets = _makeBet(1, 8797656);
 
         vm.startPrank(user1);
         vm.expectRevert();
@@ -232,12 +245,12 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Verifies winner and referral reward calculations and claiming logic.
      */
     function testSettleAndDistributeAndClaim() public {
-        CommonStorage.Bet[] memory bets1 = _makeBets(new uint256[](2), new uint256[](2));
-        bets1[0] = CommonStorage.Bet(1, 8797656);
-        bets1[1] = CommonStorage.Bet(1, 8800000);
-        CommonStorage.Bet[] memory bets2 = _makeBets(new uint256[](2), new uint256[](2));
-        bets2[0] = CommonStorage.Bet(1, 8797656);
-        bets2[1] = CommonStorage.Bet(1, 8700000);
+        Bet[] memory bets1 = _makeBets(new uint256[](2), new uint256[](2));
+        bets1[0] = Bet(1, 8797656);
+        bets1[1] = Bet(1, 8800000);
+        Bet[] memory bets2 = _makeBets(new uint256[](2), new uint256[](2));
+        bets2[0] = Bet(1, 8797656);
+        bets2[1] = Bet(1, 8700000);
         uint256 resultPrice = 8797656;
 
         vm.prank(user1);
@@ -250,6 +263,8 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         vm.warp(resultTime + 1);
 
+        // Set oracle price for the round result
+        mockOracle.setAnswer(int256(resultPrice));
         vm.prank(owner);
         pool.submitRoundResult(1, resultPrice);
 
@@ -285,7 +300,27 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + referrerReward);
     }
 
+    /**
+     * @notice Tests reading the latest BTC price via the pool (oracle integration).
+     * @dev Sets a new price in the mock oracle and checks retrieval.
+     */
+    function testGetLatestBTCPriceFromOracle() public {
+        uint256 newPrice = 4200000000; // 42,000 USDT (8 decimals)
+        mockOracle.setAnswer(int256(newPrice));
+        (uint256 price,) = pool.getLatestBTCPrice();
+        assertEq(price, newPrice, "Should return the price from the oracle");
+    }
+
+    /**
+     * @notice Tests that getLatestBTCPrice reverts on invalid (<=0) price.
+     */
+    function testGetLatestBTCPriceRevertsOnInvalid() public {
+        mockOracle.setAnswer(0);
+        vm.expectRevert();
+        pool.getLatestBTCPrice();
+    }
     /// @notice Test that only owner can call settleRound and claim platform fee
+
     function testOnlyOwnerSettleAndClaimFee() public {
         vm.startPrank(user1);
         vm.expectRevert();
@@ -302,8 +337,8 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Verifies correct fee calculation and transfer to owner.
      */
     function testPlatformFeeClaim() public {
-        CommonStorage.Bet[] memory bets1 = _makeBet(1, 8797655);
-        CommonStorage.Bet[] memory bets2 = _makeBet(1, 8797656);
+        Bet[] memory bets1 = _makeBet(1, 8797655);
+        Bet[] memory bets2 = _makeBet(1, 8797656);
 
         vm.prank(user1);
         pool.placeBets(bets1, address(0));
@@ -315,8 +350,9 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         vm.warp(resultTime + 1);
 
-        vm.prank(owner);
+        vm.prank(pool.owner());
         pool.setLastRound(1);
+        vm.prank(pool.owner());
         pool.submitRoundResult(1, 8797656);
 
         uint256 totalDeposited = INITIAL_POOL + MIN_BET * 2;
@@ -326,33 +362,12 @@ contract BitcoinPricePredictionPoolTest is Test {
         assertEq(pool.totalPlatformFees(), expectedPlatformFee);
 
         uint256 beforeVault = vault.getBalance(address(mockUSDT));
+        vm.prank(owner);
         pool.claimPlatformFee(owner);
         uint256 afterVault = vault.getBalance(address(mockUSDT));
         uint256 fee = beforeVault - afterVault;
 
         assertEq(fee, expectedPlatformFee);
-    }
-
-    // Helper function for testing
-    /**
-     * Sets a specific round as the last round by directly modifying contract storage
-     * @param _roundId The ID of the round to mark as the last round
-     */
-    function setRoundAsLastRound(address _pool, uint256 _roundId) public {
-        // 1. Calculate the base slot for the mapping
-        bytes32 base = keccak256(abi.encode(_roundId, uint256(14)));
-        bytes32 slot = bytes32(uint256(base) + 9);
-
-        // 2. Read original slot value
-        bytes32 oldValue = vm.load(_pool, slot);
-
-        // 3. Set only isLastRound (byte 1) to 1, keep others unchanged
-        // 先清零 byte 1，再赋值
-        bytes32 mask = ~(bytes32(uint256(0xFF) << 8)); // 清空第1字节
-        bytes32 newValue = (oldValue & mask) | (bytes32(uint256(0x01) << 8));
-
-        // 4. Write back
-        vm.store(_pool, slot, newValue);
     }
 
     /**
@@ -363,9 +378,8 @@ contract BitcoinPricePredictionPoolTest is Test {
         uint256 replenishAmount = 1000 * 10 ** 6; // 1000 USDT
         uint256 before = pool.currentInitialPoolAmount();
 
-        vm.startPrank(owner);
+        vm.prank(owner);
         pool.replenishPool(replenishAmount);
-        vm.stopPrank();
 
         uint256 newPool = pool.currentInitialPoolAmount();
 
@@ -379,9 +393,8 @@ contract BitcoinPricePredictionPoolTest is Test {
     function testSetMinBetAmount() public {
         uint256 newMinBet = 2 * 10 ** 6; // 2 USDT
 
-        vm.startPrank(owner);
+        vm.prank(owner);
         pool.setMinBetAmount(newMinBet);
-        vm.stopPrank();
 
         assertEq(pool.minBetAmount(), newMinBet);
     }
@@ -394,9 +407,8 @@ contract BitcoinPricePredictionPoolTest is Test {
         // Simulate approaching 200-day limit
         vm.warp(block.timestamp + (200 days));
 
-        vm.startPrank(owner);
+        vm.prank(owner);
         pool.startNewRound();
-        vm.stopPrank();
 
         (,,,,,, bool isLastRound,) = pool.getCurrentRound();
 
@@ -409,26 +421,23 @@ contract BitcoinPricePredictionPoolTest is Test {
      * @dev Ensures betting is blocked while paused and resumes after unpausing.
      */
     function testPauseAndUnpause() public {
-        vm.startPrank(owner);
+        vm.prank(owner);
         pool.pause();
-        vm.stopPrank();
 
-        CommonStorage.Bet[] memory bets = _makeBet(1, 8797656);
+        Bet[] memory bets = _makeBet(1, 8797656);
 
         vm.startPrank(user1);
         vm.expectRevert();
         pool.placeBets(bets, address(0));
         vm.stopPrank();
 
-        vm.startPrank(owner);
+        vm.prank(owner);
         pool.unpause();
-        vm.stopPrank();
 
-        vm.startPrank(user1);
+        vm.prank(user1);
         pool.placeBets(bets, address(0));
-        vm.stopPrank();
 
-        CommonStorage.Bet[] memory userBets = pool.getUserBets(1, user1);
+        Bet[] memory userBets = pool.getUserBets(1, user1);
         assertEq(userBets.length, 1);
         assertEq(userBets[0].betCounts, 1);
     }
@@ -455,5 +464,96 @@ contract BitcoinPricePredictionPoolTest is Test {
         uint256 base = block.timestamp;
         vm.warp(base + 10 days);
         assertEq(pool.getContractRunDays(), 10);
+    }
+    /**
+     * @notice Tests that the AutomationCheckPerformed event is emitted correctly by performUpkeep.
+     */
+
+    function testAutomationCheckPerformedEvent() public {
+        // Prepare: Lock round via keeper
+        (,,, uint256 endBettingTime,,,,) = pool.getCurrentRound();
+        vm.warp(endBettingTime + 1);
+        bytes memory performData = abi.encode(uint8(Action.LOCK), pool.currentRoundId());
+
+        vm.expectEmit(true, false, false, true);
+        emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.LOCK));
+        pool.performUpkeep(performData);
+    }
+
+    /**
+     * @notice Tests that performUpkeep reverts if roundId does not match currentRoundId.
+     */
+    function testPerformUpkeepInvalidRoundIdReverts() public {
+        (,,, uint256 endBettingTime,,,,) = pool.getCurrentRound();
+        vm.warp(endBettingTime + 1);
+        bytes memory performData = abi.encode(uint8(Action.LOCK), pool.currentRoundId() + 1);
+        vm.expectRevert("Invalid roundId");
+        pool.performUpkeep(performData);
+    }
+
+    /**
+     * @notice Tests that performUpkeep reverts on unknown action.
+     */
+    function testPerformUpkeepUnknownActionReverts() public {
+        (,,, uint256 endBettingTime,,,,) = pool.getCurrentRound();
+        vm.warp(endBettingTime + 1);
+        bytes memory performData = abi.encode(uint8(5), pool.currentRoundId());
+        vm.expectRevert(Errors.UnknownAction.selector);
+        pool.performUpkeep(performData);
+    }
+
+    /**
+     * @notice Tests that checkUpkeep returns correct action and data at each round state.
+     */
+    function testCheckUpkeepReturnsCorrectAction() public {
+        // 1. BETTING -> LOCK
+        (,,, uint256 endBettingTime,,,,) = pool.getCurrentRound();
+        vm.warp(endBettingTime + 1);
+        (bool needed, bytes memory data) = pool.checkUpkeep("");
+        (uint8 actionType, uint256 roundId) = abi.decode(data, (uint8, uint256));
+        assertTrue(needed);
+        assertEq(actionType, uint8(Action.LOCK));
+        assertEq(roundId, pool.currentRoundId());
+
+        // 2. LOCKED -> REVEAL_SETTLE
+        bytes memory performData = abi.encode(uint8(Action.LOCK), pool.currentRoundId());
+        pool.performUpkeep(performData);
+        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
+        vm.warp(resultTime + 1);
+        (needed, data) = pool.checkUpkeep("");
+        (actionType, roundId) = abi.decode(data, (uint8, uint256));
+        assertTrue(needed);
+        assertEq(actionType, uint8(Action.REVEAL_SETTLE));
+        assertEq(roundId, pool.currentRoundId());
+    }
+
+    /**
+     * @notice Tests that round cannot be locked before endBettingTime.
+     */
+    function testCannotLockRoundTooEarly() public {
+        bytes memory performData = abi.encode(uint8(Action.LOCK), pool.currentRoundId());
+        vm.expectRevert("Too early to lock");
+        pool.performUpkeep(performData);
+    }
+
+    /**
+     * @notice Tests that round cannot be revealed/settled before resultTime.
+     */
+    function testCannotRevealAndSettleTooEarly() public {
+        // Get current round info
+        (,, uint256 endBettingTime,,,,,) = pool.getCurrentRound();
+
+        // Warp to just after betting ends, so we can lock the round
+        vm.warp(endBettingTime + 1);
+        bytes memory performData = abi.encode(uint8(CommonStorage.Action.LOCK), pool.currentRoundId());
+        pool.performUpkeep(performData);
+
+        // After locking, get the updated round info to fetch the correct resultTime
+        (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
+        console.log("resultTime %s, block.timestamp %s", resultTime, block.timestamp);
+        // Warp to just before the resultTime to ensure it's too early to reveal/settle
+        bytes memory performData2 = abi.encode(uint8(CommonStorage.Action.REVEAL_SETTLE), pool.currentRoundId());
+        vm.expectRevert("Too early for price submission");
+        pool.performUpkeep(performData2);
     }
 }

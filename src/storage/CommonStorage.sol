@@ -136,5 +136,5 @@ contract CommonStorage {
     event PriceUpdateTriggered(uint256 indexed roundId, uint256 timestamp);
 
     /// @notice Emitted when automation check is performed
-    event AutomationCheckPerformed(uint256 indexed roundId, uint256 timestamp, Action action);
+    event AutomationCheckPerformed(uint256 indexed roundId, uint256 timestamp, uint8 action);
 }
