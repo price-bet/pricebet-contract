@@ -7,18 +7,20 @@ import {IBitcoinPricePredictionPool} from "../interfaces/IBitcoinPricePrediction
 import {BitcoinPricePredictionPoolStorage} from "../storage/BitcoinPricePredictionPoolStorage.sol";
 import {CommonStorage} from "../storage/CommonStorage.sol";
 import {CommonPool} from "./CommonPool.sol";
+import {Errors} from "../libraries/Errors.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {AutomationCompatibleInterface} from "@chainlink/contracts/src/v0.8/automation/AutomationCompatible.sol";
+import {AggregatorV3Interface} from "@chainlink/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 
 /**
  * @title BitcoinPricePredictionPool
- * @notice Bitcoin price prediction pool with batch betting, reward distribution, and Vault-based asset management.
- * @dev All asset custody, deposit, unlock, and withdrawal are handled by the Vault contract.
- *      All events, enums, structs, and mappings are declared in the Storage contract.
+ * @notice Bitcoin price prediction pool with Chainlink integration for automation and price feeds
+ * @dev Extends the base pool with Chainlink functionality for automated round management and price submission
  */
 contract BitcoinPricePredictionPool is
     Initializable,
@@ -26,46 +28,166 @@ contract BitcoinPricePredictionPool is
     OwnableUpgradeable,
     ReentrancyGuardUpgradeable,
     IBitcoinPricePredictionPool,
-    BitcoinPricePredictionPoolStorage, // <--- Make storage visible!
-    CommonPool
+    BitcoinPricePredictionPoolStorage,
+    CommonPool,
+    AutomationCompatibleInterface
 {
+    /// @notice Minimum time between price updates
+    uint256 public constant PRICE_UPDATE_INTERVAL = 5 minutes;
+    /// @notice Last price update timestamp
+    uint256 public lastPriceUpdateTime;
+
+    /* ========== EVENTS ========== */
+
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {}
 
     /**
-     * @notice Initializer function (replaces constructor).
-     * @param _owner The contract owner.
-     * @param _vault Vault contract address for asset custody.
-     * @param _usdtToken USDT token contract address.
-     * @param _minBetAmount Minimum bet amount.
+     * @notice Extended initializer with Chainlink integration
+     * @param _owner Contract owner address
+     * @param _vault Vault contract address
+     * @param _usdtToken USDT token contract address
+     * @param _minBetAmount Minimum bet amount
      */
     function initialize(address _owner, address _vault, address _usdtToken, uint256 _minBetAmount)
         external
         initializer
     {
+        address _btcPriceFeed = 0x1b44F3514812d835EB1BDB0acB33d3fA3351Ee43; // Sepolia BTC/USD price feed
         require(_owner != address(0), "Invalid owner address");
+        require(_btcPriceFeed != address(0), "Invalid price feed address");
 
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();
         __CommonPool_init(_usdtToken, _vault, _minBetAmount, 500);
 
+        btcPriceFeed = AggregatorV3Interface(_btcPriceFeed);
         WINNER_PERCENTAGE = 7000;
         emit PoolInitialized(launchTimestamp);
-
-        // Optionally: start the first round here, or let admin call it later
         _startNewRound();
     }
 
     /**
-     * @notice Start a new prediction round, only owner or contract can start.
+     * @notice Chainlink Automation check function
+     * @dev Only returns true if the current round is in the correct state and the time threshold is met.
+     *      This prevents unnecessary or duplicate upkeeps.
+     * @return upkeepNeeded Boolean indicating if upkeep is needed
+     * @return performData Encoded data for performUpkeep
+     */
+    function checkUpkeep(bytes calldata /* checkData */ )
+        external
+        view
+        override
+        returns (bool upkeepNeeded, bytes memory performData)
+    {
+        Round storage round = rounds[currentRoundId];
+        if (round.status == RoundStatus.BETTING && block.timestamp >= round.endBettingTime) {
+            return (true, abi.encode(uint8(Action.LOCK), currentRoundId));
+        }
+        if (round.status == RoundStatus.LOCKED && block.timestamp >= round.resultTime) {
+            return (true, abi.encode(uint8(Action.REVEAL_SETTLE), currentRoundId));
+        }
+        if (round.status == RoundStatus.SETTLED && block.timestamp >= round.settleTime) {
+            return (true, abi.encode(uint8(Action.START_NEXT), currentRoundId));
+        }
+        return (false, "");
+    }
+
+    /**
+     * @notice Chainlink Automation perform function
+     * @dev Ensures each operation is only executed once for a given round and state.
+     *      If performUpkeep is called multiple times, subsequent calls will revert due to status checks.
+     * @param performData Encoded action data
+     */
+    function performUpkeep(bytes calldata performData) external override {
+        (uint8 actionType, uint256 roundId) = abi.decode(performData, (uint8, uint256));
+        Action action = Action(actionType);
+        emit AutomationCheckPerformed(roundId, block.timestamp, action);
+        require(roundId == currentRoundId, "Invalid roundId");
+
+        if (action == Action.LOCK) {
+            _lockRound(roundId);
+        } else if (action == Action.REVEAL_SETTLE) {
+            _revealAndSettle(roundId);
+        } else if (action == Action.START_NEXT) {
+            _startNewRound();
+        } else {
+            revert("Unknown action");
+        }
+    }
+    /**
+     * @notice Internal function to lock a round
+     * @dev Can only be called ONCE per round, and only if status is BETTING and time threshold is met.
+     * @param _roundId The round to lock
+     */
+
+    function _lockRound(uint256 _roundId) internal {
+        Round storage round = rounds[_roundId];
+        require(round.status == RoundStatus.BETTING, "Round not in BETTING status");
+        require(block.timestamp >= round.endBettingTime, "Too early to lock");
+        round.status = RoundStatus.LOCKED;
+        emit RoundStatusUpdated(_roundId, RoundStatus.LOCKED);
+    }
+    /**
+     * @notice Internal function to submit price from Chainlink oracle and then settle
+     * @dev Can only be called ONCE per round, and only if status is LOCKED and time threshold is met.
+     * @param _roundId The round to submit price for
+     */
+
+    function _revealAndSettle(uint256 _roundId) internal {
+        Round storage round = rounds[_roundId];
+        require(round.status == RoundStatus.LOCKED, "Round not in LOCKED status");
+        require(block.timestamp >= round.resultTime, "Too early for price submission");
+        // Get latest price from Chainlink
+        (, int256 price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
+        // Validate price data
+        require(price > 0, "Invalid price");
+        require(updatedAt >= block.timestamp - 3600, "Stale price");
+        // NOTE: answeredInRound check is not strictly necessary for most price feeds
+        // Convert price to contract format (multiplied by 100)
+        uint256 formattedPrice = uint256(price) * 100;
+        // Submit the price
+        round.resultPrice = formattedPrice;
+        round.status = RoundStatus.RESULTED;
+        // Process winners
+        address[] memory winners = priceToUsers[_roundId][formattedPrice];
+        round.winnerCount = winners.length;
+        round.hasWinner = winners.length > 0;
+        // Handle closest prediction for last round if needed
+        if (round.isLastRound && !round.hasWinner && round.isClosestMode) {
+            findClosestPrediction(_roundId, formattedPrice);
+        }
+        emit RoundResulted(_roundId, formattedPrice, round.hasWinner, round.winnerCount);
+        emit PriceUpdateTriggered(_roundId, block.timestamp);
+
+        // Call existing settle logic
+        _settleRound(_roundId);
+    }
+
+    /**
+     * @notice Get latest BTC price from Chainlink oracle
+     * @return price Latest BTC price
+     * @return timestamp Timestamp of the price
+     */
+    function getLatestBTCPrice() external view returns (uint256 price, uint256 timestamp) {
+        (, int256 answer,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
+        if (answer <= 0) revert Errors.InvalidPriceFeed();
+        if (updatedAt < block.timestamp - 3600) revert Errors.StalePrice();
+        return (uint256(answer), updatedAt);
+    }
+
+    /**
+     * @notice Start a new prediction round, only owner or contract can start
+     * @dev Only allowed if previous round is SETTLED or expired.
      */
     function startNewRound() external onlyOwner {
         _startNewRound();
     }
 
     /**
-     * @notice Start a new prediction round for internal use.
+     * @notice Start a new prediction round for internal use
+     * @dev Ensures previous round is finished (either SETTLED or expired).
      */
     function _startNewRound() internal {
         // If not the first round, ensure the previous round has ended
@@ -119,12 +241,7 @@ contract BitcoinPricePredictionPool is
      * @param _bets Array of Bet structures containing betCounts and betValue.
      * @param _referrer Referrer address (zero address if no referrer).
      */
-    function placeBets(CommonStorage.Bet[] calldata _bets, address _referrer)
-        external
-        override
-        nonReentrant
-        whenNotPaused
-    {
+    function placeBets(Bet[] calldata _bets, address _referrer) external override nonReentrant whenNotPaused {
         // Get the current round
         Round storage round = rounds[currentRoundId];
 
@@ -153,7 +270,6 @@ contract BitcoinPricePredictionPool is
         // Calculate total amount (betCounts * minBetAmount)
         totalAmount = totalBetCounts * minBetAmount;
         // Use original logic for USDT transfer and vault deposit
-        IERC20(usdtToken).approve(address(vault), totalAmount);
         vault.deposit(msg.sender, totalAmount);
 
         // Handle referrer logic - record referrer if this is the user's first bet
@@ -198,15 +314,11 @@ contract BitcoinPricePredictionPool is
         }
         // Update round statistics
         round.totalBetCounts += totalBetCounts;
-
-        // Lock the round if betting period has ended
-        if (block.timestamp > round.endBettingTime) {
-            round.status = RoundStatus.LOCKED;
-        }
     }
 
     /**
      * @notice Submit the round result (only callable by owner).
+     * @dev Only allowed if round is in BETTING or LOCKED status and resultTime has passed.
      * @param _roundId Round ID.
      * @param _resultPrice Result price (integer multiplied by 100).
      */
@@ -277,12 +389,13 @@ contract BitcoinPricePredictionPool is
      * @notice Settle and distribute rewards for a round according to Pool 1 scheme.
      *         All rewards are unlocked in the Vault via unlockBet. internal use
      *         Platform fee is recorded and can be rolled over to the next round as the base pool.
+     * @dev Can only be called ONCE per round, and only if status is RESULTED.
      * @param _roundId The round to settle and record rewards for.
      */
     function _settleRound(uint256 _roundId) internal {
         Round storage round = rounds[_roundId];
 
-        require(round.status == RoundStatus.RESULTED, "Round not resulted");
+        require(round.status == RoundStatus.RESULTED, "Round not in RESULTED status");
         require(round.totalBetCounts > 0, "No bets to settle");
 
         uint256 pool = currentInitialPoolAmount + round.totalBetCounts * minBetAmount;
@@ -421,7 +534,6 @@ contract BitcoinPricePredictionPool is
             }
         }
 
-        round.status = RoundStatus.SETTLED;
         if (round.isLastRound) {
             // Platform fee is unlocked to owner, and also recorded for accounting
             vault.unlockBet(owner(), currentInitialPoolAmount);
@@ -429,27 +541,22 @@ contract BitcoinPricePredictionPool is
             console.log("Total %s , Cur %s ", totalPlatformFees, currentInitialPoolAmount);
         }
 
-        // If this is the current round and the settle time has passed, start a new round
-        // if (_roundId == currentRoundId && block.timestamp >= round.settleTime) {
-        //     _startNewRound();
-        // }
+        round.status = RoundStatus.SETTLED;
     }
 
     /**
      * @notice Replenish the pool (only callable by owner). USDT is deposited to the vault.
      * @param _amount Amount to add.
      */
-    function replenishPool(uint256 _amount) external onlyOwner whenNotPaused {
+    function replenishPool(uint256 _amount) external nonReentrant onlyOwner whenNotPaused {
         require(_amount > 0, "Amount must be greater than 0");
-        IERC20(usdtToken).approve(address(vault), _amount);
         vault.deposit(msg.sender, _amount);
-
         currentInitialPoolAmount += _amount;
 
         emit PoolReplenished(_amount, IERC20(usdtToken).balanceOf(address(vault)));
     }
 
-    function setLastRound(uint256 roundId) external onlyOwner {
+    function setLastRound(uint256 roundId) external onlyOwner whenNotPaused {
         rounds[roundId].isLastRound = true;
     }
 

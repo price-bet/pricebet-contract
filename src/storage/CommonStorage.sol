@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
+import {AggregatorV3Interface} from "@chainlink/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IVault} from "../interfaces/IVault.sol";
 /**
@@ -9,19 +10,23 @@ import {IVault} from "../interfaces/IVault.sol";
  */
 
 contract CommonStorage {
-    /**
-     * @dev Enum for round state
-     */
+    ///@notice Enum for round status
     enum RoundStatus {
-        BETTING,
-        LOCKED,
-        RESULTED,
-        SETTLED
+        BETTING, // Round is open for betting
+        LOCKED, // Betting is closed, waiting for result
+        RESULTED, // Price result has been submitted
+        SETTLED // Round is settled and completed
+
     }
 
-    /**
-     * @dev Struct for user rewards.
-     */
+    /// @notice Enum for chainlink actions .
+    enum Action {
+        LOCK,
+        REVEAL_SETTLE,
+        START_NEXT
+    }
+
+    /// @notice Struct for user rewards.
     struct UserRewards {
         uint256 winnerReward; // Accumulated rewards earned from winning predictions
         uint256 winnerReferralReward; // Accumulated rewards earned as a referrer of winners
@@ -32,13 +37,11 @@ contract CommonStorage {
 
     /// @notice Information about a user's bet.
     struct Bet {
-        uint256 betCounts; // Bet Counts
+        uint256 betCounts; // bet Counts
         uint256 betValue; // User's bet value
     }
 
-    /**
-     * @dev Struct for user statistics.
-     */
+    /// @notice Struct for user statistics.
     struct UserStats {
         uint256 totalBetCounts; // Total number of bets placed
         uint256 totalWins; // Total number of wins
@@ -51,6 +54,9 @@ contract CommonStorage {
 
     /// @notice USDT token contract
     IERC20 public usdtToken;
+
+    /// @notice Chainlink BTC/USD Price Feed interface
+    AggregatorV3Interface public btcPriceFeed;
 
     /// @notice Current round ID
     uint256 public currentRoundId;
@@ -122,4 +128,13 @@ contract CommonStorage {
 
     /// @notice Emitted when a new vault is created
     event VaultCreated(address underlyingToken, address vault);
+
+    /// @notice Emitted when round status is updated by automation
+    event RoundStatusUpdated(uint256 indexed roundId, RoundStatus newStatus);
+
+    /// @notice Emitted when price update is triggered by automation
+    event PriceUpdateTriggered(uint256 indexed roundId, uint256 timestamp);
+
+    /// @notice Emitted when automation check is performed
+    event AutomationCheckPerformed(uint256 indexed roundId, uint256 timestamp, Action action);
 }

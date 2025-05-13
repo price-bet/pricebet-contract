@@ -28,4 +28,14 @@ library Errors {
 
     /// @dev Vault: withdrawal amount is larger than the total amount
     error VaultTvlLimitExceeded();
+
+    error InvalidPriceFeed();
+    error PriceUpdateTooFrequent();
+    error StalePrice();
+    error InvalidTimeSettings();
+    error InvalidRoundStatus();
+    error RoundNotActive();
+    error NotAuthorized();
+    error InvalidAmount();
+    error TransferFailed();
 }
