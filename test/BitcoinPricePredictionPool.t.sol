@@ -124,9 +124,8 @@ contract BitcoinPricePredictionPoolTest is Test {
     function testPlaceSingleBet() public {
         CommonStorage.Bet[] memory bets = _makeBet(1, 8797656);
 
-        vm.startPrank(user1);
+        vm.prank(user1);
         pool.placeBets(bets, address(0));
-        vm.stopPrank();
 
         (uint256 id,,,, uint256 totalBetCounts,,,) = pool.getCurrentRound();
 
@@ -153,9 +152,8 @@ contract BitcoinPricePredictionPoolTest is Test {
         prices[1] = 8800000;
         prices[2] = 8700000;
         CommonStorage.Bet[] memory bets = _makeBets(counts, prices);
-        vm.startPrank(user1);
+        vm.prank(user1);
         pool.placeBets(bets, address(0));
-        vm.stopPrank();
         (uint256 id,,,, uint256 totalBetCounts,,,) = pool.getCurrentRound();
         assertEq(id, 1);
         assertEq(totalBetCounts, 3);
@@ -242,21 +240,18 @@ contract BitcoinPricePredictionPoolTest is Test {
         bets2[1] = CommonStorage.Bet(1, 8700000);
         uint256 resultPrice = 8797656;
 
-        vm.startPrank(user1);
+        vm.prank(user1);
         pool.placeBets(bets1, referrer);
-        vm.stopPrank();
 
-        vm.startPrank(user2);
+        vm.prank(user2);
         pool.placeBets(bets2, address(0));
-        vm.stopPrank();
 
         (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
 
         vm.warp(resultTime + 1);
 
-        vm.startPrank(owner);
+        vm.prank(owner);
         pool.submitRoundResult(1, resultPrice);
-        vm.stopPrank();
 
         // Check rewards
         (,, uint256 w1,,) = pool.getUserRewards(user1);
@@ -273,23 +268,20 @@ contract BitcoinPricePredictionPoolTest is Test {
 
         // User1 claims all rewards (winner)
         uint256 user1InitialBalance = mockUSDT.balanceOf(user1);
-        vm.startPrank(user1);
+        vm.prank(user1);
         pool.claimRewards(w1);
-        vm.stopPrank();
         assertEq(mockUSDT.balanceOf(user1), user1InitialBalance + winnerRewardEach);
 
         // User2 claims all rewards (winner, no referral)
         uint256 user2InitialBalance = mockUSDT.balanceOf(user2);
-        vm.startPrank(user2);
+        vm.prank(user2);
         pool.claimRewards(w2);
-        vm.stopPrank();
         assertEq(mockUSDT.balanceOf(user2), user2InitialBalance + winnerRewardEach);
 
         // Referrer claims referral reward
         uint256 referrerInitialBalance = mockUSDT.balanceOf(referrer);
-        vm.startPrank(referrer);
+        vm.prank(referrer);
         pool.claimRewards(refReward);
-        vm.stopPrank();
         assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + referrerReward);
     }
 
@@ -313,19 +305,17 @@ contract BitcoinPricePredictionPoolTest is Test {
         CommonStorage.Bet[] memory bets1 = _makeBet(1, 8797655);
         CommonStorage.Bet[] memory bets2 = _makeBet(1, 8797656);
 
-        vm.startPrank(user1);
+        vm.prank(user1);
         pool.placeBets(bets1, address(0));
-        vm.stopPrank();
 
-        vm.startPrank(user2);
+        vm.prank(user2);
         pool.placeBets(bets2, address(0));
-        vm.stopPrank();
 
         (,,, uint256 resultTime,,,,) = pool.getCurrentRound();
 
         vm.warp(resultTime + 1);
 
-        vm.startPrank(owner);
+        vm.prank(owner);
         pool.setLastRound(1);
         pool.submitRoundResult(1, 8797656);
 
