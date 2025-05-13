@@ -116,6 +116,9 @@ contract DeployBothScript is BaseDeployScript {
                 '    "usdt": "',
                 vm.toString(usdtAddress),
                 '",\n',
+                '    "btcPriceFeed": "',
+                vm.toString(btcPriceFeed),
+                '",\n',
                 '    "currentInitialPoolAmount": ',
                 vm.toString(currentInitialPoolAmount),
                 ",\n",
@@ -153,6 +156,7 @@ contract DeployBothScript is BaseDeployScript {
         // --- Output deployment summary and next steps ---
         console.log("------------------------");
         console.log("Deployment Successful!");
+        console.log("btcPriceFeed:", btcPriceFeed);
         console.log("PricePrediction Vault:", predictionVault);
         console.log("PricePrediction Pool:", pricePredictionPool);
         console.log("OddEven Vault:", oddEvenVault);
