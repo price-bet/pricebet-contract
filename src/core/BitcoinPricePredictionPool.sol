@@ -531,6 +531,22 @@ contract BitcoinPricePredictionPool is
     function getRoundInfo(uint256 roundId)
         external
         view
+        returns (uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint8, bool, bool)
+    {
+        return _getRoundInfo(roundId);
+    }
+
+    function getCurrentRoundInfo()
+        external
+        view
+        returns (uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint8, bool, bool)
+    {
+        return _getRoundInfo(currentRoundId);
+    }
+
+    function _getRoundInfo(uint256 roundId)
+        internal
+        view
         returns (
             uint256 id,
             uint256 startTime,

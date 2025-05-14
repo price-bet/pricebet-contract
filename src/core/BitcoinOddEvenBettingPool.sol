@@ -457,6 +457,50 @@ contract BitcoinOddEvenBettingPool is
         external
         view
         returns (
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint8,
+            uint256,
+            uint256,
+            uint8
+        )
+    {
+        return _getRoundInfo(roundId);
+    }
+
+    function getCurrentRoundInfo()
+        external
+        view
+        returns (
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint8,
+            uint256,
+            uint256,
+            uint8
+        )
+    {
+        return _getRoundInfo(currentRoundId);
+    }
+
+    function _getRoundInfo(uint256 _roundId)
+        internal
+        view
+        returns (
             uint256 id,
             uint256 startTime,
             uint256 endBettingTime,
@@ -472,7 +516,7 @@ contract BitcoinOddEvenBettingPool is
             uint8 result
         )
     {
-        Round storage round = rounds[roundId];
+        Round storage round = rounds[_roundId];
         BaseRound storage base = round.base;
         return (
             base.id,

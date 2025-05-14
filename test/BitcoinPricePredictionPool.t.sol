@@ -602,4 +602,58 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         vm.expectRevert("Too early for price submission");
         pool.performUpkeep(performData2);
     }
+    /**
+     * @notice Tests the full keeper automation flow: user bets, auto lock, auto reveal/settle, auto start next round.
+     */
+
+    function testKeeperFullRoundAutomation() public {
+        // User places a bet
+        Bet[] memory bets = _makeBet(1, 88888800);
+        vm.prank(user1);
+        pool.placeBets(bets, address(0));
+
+        // 1. Move time to endBettingTime, should trigger LOCK
+        (,, uint256 endBettingTime, uint256 resultTime, uint256 settleTime,,,,,,,) =
+            pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+
+        // checkUpkeep should return LOCK
+        (bool needed, bytes memory data) = pool.checkUpkeep("");
+        (uint8 actionType, uint256 roundId) = abi.decode(data, (uint8, uint256));
+        assertTrue(needed);
+        assertEq(actionType, uint8(Action.LOCK));
+        assertEq(roundId, pool.currentRoundId());
+
+        // Keeper executes LOCK
+        pool.performUpkeep(data);
+
+        // 2. Move time to resultTime, should trigger REVEAL_SETTLE
+        vm.warp(resultTime + 1);
+        mockOracle.setAnswer(888888);
+
+        (needed, data) = pool.checkUpkeep("");
+        (actionType, roundId) = abi.decode(data, (uint8, uint256));
+        assertTrue(needed);
+        assertEq(actionType, uint8(Action.REVEAL_SETTLE));
+        assertEq(roundId, pool.currentRoundId());
+
+        // Keeper executes REVEAL_SETTLE
+        pool.performUpkeep(data);
+
+        // 3. Move time to settleTime, should trigger START_NEXT
+        vm.warp(settleTime + 1);
+        (needed, data) = pool.checkUpkeep("");
+        (actionType, roundId) = abi.decode(data, (uint8, uint256));
+        assertTrue(needed);
+        assertEq(actionType, uint8(Action.START_NEXT));
+        assertEq(roundId, pool.currentRoundId());
+
+        // Keeper executes START_NEXT
+        pool.performUpkeep(data);
+
+        // New round should be started
+        assertEq(pool.currentRoundId(), 2);
+        BaseRound memory base = pool.getBaseRound(2);
+        assertEq(uint8(base.status), uint8(RoundStatus.BETTING));
+    }
 }

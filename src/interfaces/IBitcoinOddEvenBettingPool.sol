@@ -47,6 +47,25 @@ interface IBitcoinOddEvenBettingPool is ICommon {
             uint8 result
         );
 
+    function getCurrentRoundInfo()
+        external
+        view
+        returns (
+            uint256 id,
+            uint256 startTime,
+            uint256 endBettingTime,
+            uint256 resultTime,
+            uint256 settleTime,
+            uint256 resultBtcPrice,
+            uint256 digitSum,
+            uint256 totalBetCounts,
+            uint256 winnerTotalCounts,
+            uint8 status,
+            uint256 oddTotalCounts,
+            uint256 evenTotalCounts,
+            uint8 result
+        );
+
     /**
      * @notice Get the current round's reward information
      * @return roundId Current round ID

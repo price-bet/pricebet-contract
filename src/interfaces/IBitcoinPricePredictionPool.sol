@@ -45,6 +45,24 @@ interface IBitcoinPricePredictionPool is ICommon {
             bool isClosestMode
         );
 
+    function getCurrentRoundInfo()
+        external
+        view
+        returns (
+            uint256 id,
+            uint256 startTime,
+            uint256 endBettingTime,
+            uint256 resultTime,
+            uint256 settleTime,
+            uint256 resultBtcPrice,
+            uint256 digitSum,
+            uint256 totalBetCounts,
+            uint256 winnerTotalCounts,
+            uint8 status,
+            bool isLastRound,
+            bool isClosestMode
+        );
+
     /// @notice Get the number of bettors for a specific price in a round.
     /// @param roundId Round ID.
     /// @param price Predicted price.
