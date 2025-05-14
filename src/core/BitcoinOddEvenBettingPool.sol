@@ -121,6 +121,7 @@ contract BitcoinOddEvenBettingPool is
         require(round.status == RoundStatus.BETTING, "Round is not in betting state");
         require(block.timestamp < round.endBettingTime, "Betting period has ended");
         require(_bets.length > 0, "No bets");
+        require(_bets.length <= maxBetsPerRound, "Exceeds max bets per tx");
         // Validate referrer (cannot be self-referral)
         require(_referrer == address(0) || _referrer != msg.sender, "Cannot refer yourself");
 
@@ -149,6 +150,10 @@ contract BitcoinOddEvenBettingPool is
                 evenTotalCounts += _bets[i].betCounts;
             }
         }
+
+        // Check if total bet count exceeds max bets per transaction
+        require(totalBetCounts <= maxBetsPerRound, "Total bet count exceeds max bets per tx");
+
         // Calculate total amount
         totalAmount = totalBetCounts * minBetAmount;
 
