@@ -23,29 +23,11 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
         bool isClosestMode; // Whether closest prediction mode is active
     }
 
-    /// @notice Vault contract for all user funds and reward management.
-    IVault public pricePredictionVault;
-
     /// @notice Current pool amount (rollover pool for the next round)
     uint256 public currentInitialPoolAmount;
 
-    /// @notice Contract launch timestamp.
-    uint256 public launchTimestamp;
-
-    /// @notice Maximum running days (constant, e.g. 200).
-    uint256 public constant MAX_DURATION_DAYS = 200;
-
-    /// @notice Number of seconds in one day.
-    uint256 public constant SECONDS_PER_DAY = 86400;
-
-    /// @notice Maximum number of bets allowed per user per round.
-    uint256 public maxBetsPerRound;
-
     /// @notice Mapping from round ID to round information.
     mapping(uint256 => Round) public rounds;
-
-    /// @notice Mapping from round ID and user address to user's bets.
-    mapping(uint256 => mapping(address => Bet[])) public bets;
 
     /// @notice Mapping from round ID and predicted price to user addresses.
     mapping(uint256 => mapping(uint256 => address[])) public priceToUsers;
@@ -78,11 +60,4 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
 
     /// @notice Emitted when the final round is activated.
     event FinalRoundActivated(uint256 indexed roundId, uint256 activationTime);
-
-    /// @notice Emitted when the maximum bets per round is changed.
-    event MaxBetsPerRoundChanged(uint256 newMax);
-
-    function getWinnerPercentage() public pure override returns (uint256) {
-        return 7000;
-    }
 }

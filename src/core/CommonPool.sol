@@ -7,7 +7,7 @@ import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/Pau
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IVault} from "../interfaces/IVault.sol";
-import {IUserStats} from "../interfaces/IUserStats.sol";
+import {ICommon} from "../interfaces/ICommon.sol";
 import {CommonStorage} from "../storage/CommonStorage.sol";
 
 /**
@@ -21,23 +21,8 @@ abstract contract CommonPool is
     OwnableUpgradeable,
     ReentrancyGuardUpgradeable,
     CommonStorage,
-    IUserStats
+    ICommon
 {
-    // Constants
-    uint256 public constant SECONDS_PER_DAY = 86400;
-    uint256 public constant MAX_DURATION_DAYS = 200;
-
-    // Vault and token references
-    IVault public vault;
-
-    // Pool configuration
-    uint256 public launchTimestamp;
-    uint256 public maxBetsPerRound;
-
-    // Events
-    event MaxBetsPerRoundChanged(uint256 newMaxBets);
-    event PoolReplenished(uint256 amount, uint256 newBalance);
-
     /**
      * @notice Initialize the common pool functionality
      * @param _usdtToken USDT token contract address
@@ -58,9 +43,9 @@ abstract contract CommonPool is
         usdtToken = IERC20(_usdtToken);
         vault = IVault(_vault);
         minBetAmount = _minBetAmount;
-        launchTimestamp = block.timestamp;
         referralBetPercentage = _referralBetPercentage;
         maxBetsPerRound = 20; // Default value
+        launchTimestamp = block.timestamp;
     }
 
     /**
@@ -71,15 +56,6 @@ abstract contract CommonPool is
         require(_maxBets > 0 && _maxBets <= 100, "Invalid max bets");
         maxBetsPerRound = _maxBets;
         emit MaxBetsPerRoundChanged(_maxBets);
-    }
-
-    /**
-     * @notice Set minimum bet amount (only callable by owner)
-     * @param _minBetAmount New minimum bet amount
-     */
-    function setMinBetAmount(uint256 _minBetAmount) external override onlyOwner whenNotPaused {
-        require(_minBetAmount > 0, "Min bet amount must be greater than 0");
-        minBetAmount = _minBetAmount;
     }
 
     /**
@@ -100,6 +76,20 @@ abstract contract CommonPool is
         vault = IVault(vault_);
         vault.initialize(underlyingToken, address(this));
         emit VaultCreated(underlyingToken, vault_);
+    }
+
+    /**
+     * @notice Get all bets of a user in a round.
+     * @param _roundId Round ID.
+     * @param _user User address.
+     * @return betsArray Array of user's bets.
+     */
+    function getUserBets(uint256 _roundId, address _user)
+        external
+        view
+        returns (CommonStorage.Bet[] memory betsArray)
+    {
+        return userBets[_roundId][_user];
     }
 
     /**
@@ -198,11 +188,20 @@ abstract contract CommonPool is
     }
 
     /**
+     * @notice Get the number of bettors for a specific round.
+     * @param _roundId Round ID.
+     * @return Number of bettors.
+     */
+    function getRoundBettorCount(uint256 _roundId) external view returns (uint256) {
+        return roundBettors[_roundId].length;
+    }
+
+    /**
      * @notice Allows users to claim a specific amount of their accumulated rewards
      * @dev This includes winner rewards, winner referral rewards, and referral bet rewards
      * @param amount The specific amount of rewards to claim
      */
-    function claimRewards(uint256 amount) external override nonReentrant whenNotPaused {
+    function claimRewards(uint256 amount) external virtual nonReentrant whenNotPaused {
         require(amount > 0, "Amount must be greater than 0");
 
         UserRewards storage rewards = userRewards[msg.sender];
@@ -220,7 +219,7 @@ abstract contract CommonPool is
      * @notice Claim the accumulated platform fee (owner only)
      * @param to Address to receive the platform fee
      */
-    function claimPlatformFee(address to) external override onlyOwner nonReentrant {
+    function claimPlatformFee(address to) external virtual onlyOwner nonReentrant whenNotPaused {
         require(totalPlatformFees > 0, "No platform fee");
         require(to != address(0), "Invalid recipient address");
 
@@ -252,7 +251,7 @@ abstract contract CommonPool is
      * @notice Set platform fee percentage (only callable by owner)
      * @param _percentage New platform fee percentage
      */
-    function setPlatformFeePercentage(uint256 _percentage) external onlyOwner {
+    function setPlatformFeePercentage(uint256 _percentage) external onlyOwner whenNotPaused {
         require(_percentage <= 3000, "Percentage cannot exceed 30%");
         uint256 oldPercentage = platformFeePercentage;
         platformFeePercentage = _percentage;
@@ -263,11 +262,20 @@ abstract contract CommonPool is
      * @notice Set referral bet percentage (only callable by owner)
      * @param _percentage New referral bet percentage
      */
-    function setReferralBetPercentage(uint256 _percentage) external onlyOwner {
+    function setReferralBetPercentage(uint256 _percentage) external onlyOwner whenNotPaused {
         require(_percentage <= 1000, "Percentage cannot exceed 10%");
         uint256 oldPercentage = referralBetPercentage;
         referralBetPercentage = _percentage;
         emit ReferralPercentageUpdated(oldPercentage, _percentage);
+    }
+
+    /**
+     * @notice Set minimum bet amount (only callable by owner).
+     * @param _minBetAmount New minimum bet amount.
+     */
+    function setMinBetAmount(uint256 _minBetAmount) external onlyOwner whenNotPaused {
+        require(_minBetAmount > 0, "Min bet amount must be greater than 0");
+        minBetAmount = _minBetAmount;
     }
 
     /**
