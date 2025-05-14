@@ -135,6 +135,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         pool.placeBets(bets, referrer);
 
         // Simulate round end and settlement
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,,,) = pool.getRoundInfo(1);
@@ -181,6 +183,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         pool.placeBets(bets2, anotherReferrer);
         assertEq(pool.userReferrers(user1), referrer);
 
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,,,) = pool.getRoundInfo(1);
@@ -243,6 +247,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
      * @dev Tests locking a round by the owner.
      */
     function testLockRound() public {
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,,,,,,,, uint8 status,,,) = pool.getRoundInfo(pool.currentRoundId());
@@ -261,6 +267,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
         pool.placeBets(bets, address(0));
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,,,) = pool.getRoundInfo(1);
@@ -283,6 +291,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
         pool.placeBets(bets, address(0));
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,,,) = pool.getRoundInfo(1);
@@ -308,6 +318,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
         pool.placeBets(bets, address(0));
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,,,) = pool.getRoundInfo(1);
@@ -348,6 +360,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
         pool.placeBets(bets, address(0));
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,,,) = pool.getRoundInfo(1);
@@ -375,6 +389,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         pool.placeBets(bets, referrer);
 
         // Simulate round end and settlement
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,,,) = pool.getRoundInfo(1);
@@ -446,6 +462,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
         pool.placeBets(bets, address(0));
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,,,) = pool.getRoundInfo(1);
@@ -474,6 +492,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
         pool.placeBets(bets, address(0));
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,,,) = pool.getRoundInfo(1);
@@ -505,6 +525,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
         vm.prank(user1);
         pool.placeBets(bets, address(0));
+        (,, uint256 endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,,,) = pool.getRoundInfo(1);
@@ -524,6 +546,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
         pool.placeBets(bets, address(0));
+        (,, uint256 _endBettingTime,,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(_endBettingTime + 1);
         vm.prank(owner);
         pool.lockRound();
         (,,, uint256 resultTime2,,,,,,,,,) = pool.getRoundInfo(2);

@@ -118,6 +118,15 @@ contract BitcoinOddEvenBettingPool is
         require(block.timestamp >= round.base.endBettingTime, "Too early to lock");
         round.base.status = RoundStatus.LOCKED;
         emit RoundStatusUpdated(_roundId, RoundStatus.LOCKED);
+        emit RoundLocked(currentRoundId, block.timestamp);
+    }
+
+    /**
+     * @notice Lock the current round, preventing further bets.
+     * @dev Can be called by admin or automatically when endBettingTime is reached.
+     */
+    function lockRound() external onlyOwner {
+        _lockRound(currentRoundId);
     }
 
     /**
@@ -199,20 +208,6 @@ contract BitcoinOddEvenBettingPool is
 
         // Transfer total USDT from user to vault
         vault.deposit(msg.sender, totalAmount);
-    }
-
-    /**
-     * @notice Lock the current round, preventing further bets.
-     * @dev Can be called by admin or automatically when endBettingTime is reached.
-     */
-    function lockRound() external onlyOwner {
-        Round storage round = rounds[currentRoundId];
-        require(round.base.status == RoundStatus.BETTING, "Round is not in betting state");
-
-        round.base.status = RoundStatus.LOCKED;
-        round.base.endBettingTime = block.timestamp;
-
-        emit RoundLocked(currentRoundId, block.timestamp);
     }
 
     /**
