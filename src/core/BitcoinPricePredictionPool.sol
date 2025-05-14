@@ -55,7 +55,6 @@ contract BitcoinPricePredictionPool is
         uint256 _minBetAmount,
         address _btcPriceFeed
     ) external initializer {
-        // address _btcPriceFeed = 0x1b44F3514812d835EB1BDB0acB33d3fA3351Ee43; // Sepolia BTC/USD price feed
         require(_owner != address(0), "Invalid owner address");
         require(_btcPriceFeed != address(0), "Invalid price feed address");
 
@@ -117,12 +116,12 @@ contract BitcoinPricePredictionPool is
             revert Errors.UnknownAction();
         }
     }
+
     /**
      * @notice Internal function to lock a round
      * @dev Can only be called ONCE per round, and only if status is BETTING and time threshold is met.
      * @param _roundId The round to lock
      */
-
     function _lockRound(uint256 _roundId) internal {
         Round storage round = rounds[_roundId];
         require(round.status == RoundStatus.BETTING, "Round not in BETTING status");
@@ -130,12 +129,12 @@ contract BitcoinPricePredictionPool is
         round.status = RoundStatus.LOCKED;
         emit RoundStatusUpdated(_roundId, RoundStatus.LOCKED);
     }
+
     /**
      * @notice Internal function to submit price from Chainlink oracle and then settle
      * @dev Can only be called ONCE per round, and only if status is LOCKED and time threshold is met.
      * @param _roundId The round to submit price for
      */
-
     function _revealAndSettle(uint256 _roundId) internal {
         Round storage round = rounds[_roundId];
         require(round.status == RoundStatus.LOCKED, "Round not in LOCKED status");
@@ -173,11 +172,8 @@ contract BitcoinPricePredictionPool is
      */
     function getLatestBTCPrice() external view returns (uint256 price, uint256 timestamp) {
         (, int256 answer,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
-        console.log("block.timestamp=%u, updatedAt=%u", block.timestamp, updatedAt);
         require(block.timestamp >= updatedAt, "oracle time in future");
         if (answer <= 0) revert Errors.InvalidPriceFeed();
-        console.log("block.timestamp=%u, updatedAt=%u, updatedAt+3600=%u", block.timestamp, updatedAt, updatedAt + 3600);
-
         if (block.timestamp > updatedAt + 3600) {
             revert Errors.StalePrice();
         }

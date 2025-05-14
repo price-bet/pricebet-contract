@@ -104,6 +104,19 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
+     * @notice Internal function to lock a round
+     * @dev Can only be called ONCE per round, and only if status is BETTING and time threshold is met.
+     * @param _roundId The round to lock
+     */
+    function _lockRound(uint256 _roundId) internal {
+        Round storage round = rounds[_roundId];
+        require(round.status == RoundStatus.BETTING, "Round not in BETTING status");
+        require(block.timestamp >= round.endBettingTime, "Too early to lock");
+        round.status = RoundStatus.LOCKED;
+        emit RoundStatusUpdated(_roundId, RoundStatus.LOCKED);
+    }
+
+    /**
      * @notice Place multiple bets on the odd/even outcome of Bitcoin price digits sum.
      * @dev The referrer address is only recorded on the user's first bet if it is not the zero address.
      *      If the user does not provide a referrer (zero address), no referrer is recorded.
