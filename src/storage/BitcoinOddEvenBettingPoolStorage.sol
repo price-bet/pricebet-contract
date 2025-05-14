@@ -13,18 +13,10 @@ contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
      * @dev Struct for round information.
      */
     struct Round {
-        uint256 id; // Round ID
-        uint256 startTime; // Start timestamp
-        uint256 endBettingTime; // End Betting timestamp
-        uint256 resultTime; // Result announcement timestamp
-        uint256 settleTime; // Settlement time
-        RoundStatus status; // Current round status
-        uint256 oddTotalCounts; // Total ODD bets counts
-        uint256 evenTotalCounts; // Total EVEN bets counts
-        BetType result; // Actual result: ODD or EVEN
-        uint256 bitcoinPrice; // Bitcoin price at result time
-        uint256 digitSum; // Sum of all digits in the Bitcoin price
-        uint256 winnerTotalCounts; // Total winning bet counts
+        CommonStorage.BaseRound base;
+        uint256 oddTotalCounts;
+        uint256 evenTotalCounts;
+        BetType result;
     }
 
     // Enum for bet type: ODD or EVEN

@@ -26,6 +26,20 @@ contract CommonStorage {
         START_NEXT
     }
 
+    // Standardized base round struct
+    struct BaseRound {
+        uint256 id;
+        uint256 startTime;
+        uint256 endBettingTime;
+        uint256 resultTime;
+        uint256 settleTime;
+        uint256 resultBtcPrice;
+        uint256 digitSum;
+        uint256 totalBetCounts;
+        uint256 winnerTotalCounts;
+        RoundStatus status;
+    }
+
     /// @notice Struct for user rewards.
     struct UserRewards {
         uint256 winnerReward; // Accumulated rewards earned from winning predictions
@@ -131,6 +145,9 @@ contract CommonStorage {
 
     /// @notice Emitted when round status is updated by automation
     event RoundStatusUpdated(uint256 indexed roundId, RoundStatus newStatus);
+
+    /// @notice Emitted when a round result is set.
+    event RoundResulted(uint256 indexed roundId, uint256 resultPrice, uint256 winnerTotalCounts);
 
     /// @notice Emitted when price update is triggered by automation
     event PriceUpdateTriggered(uint256 indexed roundId, uint256 timestamp);

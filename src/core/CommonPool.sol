@@ -317,4 +317,8 @@ abstract contract CommonPool is
     function unpause() external onlyOwner {
         _unpause();
     }
+
+    function _lockRound(uint256 roundId) internal virtual;
+    function _revealAndSettle(uint256 roundId) internal virtual;
+    function _startNewRound() internal virtual;
 }

@@ -70,63 +70,15 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Chainlink Automation check function
-     * @dev Only returns true if the current round is in the correct state and the time threshold is met.
-     *      This prevents unnecessary or duplicate upkeeps.
-     * @return upkeepNeeded Boolean indicating if upkeep is needed
-     * @return performData Encoded data for performUpkeep
-     */
-    function checkUpkeep(bytes calldata /* checkData */ )
-        external
-        view
-        override
-        returns (bool upkeepNeeded, bytes memory performData)
-    {
-        Round storage round = rounds[currentRoundId];
-        if (round.status == RoundStatus.BETTING && block.timestamp >= round.endBettingTime) {
-            return (true, abi.encode(uint8(Action.LOCK), currentRoundId));
-        }
-        if (round.status == RoundStatus.LOCKED && block.timestamp >= round.resultTime) {
-            return (true, abi.encode(uint8(Action.REVEAL_SETTLE), currentRoundId));
-        }
-        if (round.status == RoundStatus.SETTLED && block.timestamp >= round.settleTime) {
-            return (true, abi.encode(uint8(Action.START_NEXT), currentRoundId));
-        }
-        return (false, "");
-    }
-
-    /**
-     * @notice Chainlink Automation perform function
-     * @dev Ensures each operation is only executed once for a given round and state.
-     *      If performUpkeep is called multiple times, subsequent calls will revert due to status checks.
-     * @param performData Encoded action data
-     */
-    function performUpkeep(bytes calldata performData) external override {
-        (uint8 action, uint256 roundId) = abi.decode(performData, (uint8, uint256));
-        emit AutomationCheckPerformed(roundId, block.timestamp, action);
-        require(roundId == currentRoundId, "Invalid roundId");
-
-        if (action == uint8(Action.LOCK)) {
-            _lockRound(roundId);
-        } else if (action == uint8(Action.REVEAL_SETTLE)) {
-            _revealAndSettle(roundId);
-        } else if (action == uint8(Action.START_NEXT)) {
-            _startNewRound();
-        } else {
-            revert Errors.UnknownAction();
-        }
-    }
-
-    /**
      * @notice Internal function to lock a round
      * @dev Can only be called ONCE per round, and only if status is BETTING and time threshold is met.
      * @param _roundId The round to lock
      */
-    function _lockRound(uint256 _roundId) internal {
+    function _lockRound(uint256 _roundId) internal override {
         Round storage round = rounds[_roundId];
-        require(round.status == RoundStatus.BETTING, "Round not in BETTING status");
-        require(block.timestamp >= round.endBettingTime, "Too early to lock");
-        round.status = RoundStatus.LOCKED;
+        require(round.base.status == RoundStatus.BETTING, "Round not in BETTING status");
+        require(block.timestamp >= round.base.endBettingTime, "Too early to lock");
+        round.base.status = RoundStatus.LOCKED;
         emit RoundStatusUpdated(_roundId, RoundStatus.LOCKED);
     }
 
@@ -135,10 +87,10 @@ contract BitcoinPricePredictionPool is
      * @dev Can only be called ONCE per round, and only if status is LOCKED and time threshold is met.
      * @param _roundId The round to submit price for
      */
-    function _revealAndSettle(uint256 _roundId) internal {
+    function _revealAndSettle(uint256 _roundId) internal override {
         Round storage round = rounds[_roundId];
-        require(round.status == RoundStatus.LOCKED, "Round not in LOCKED status");
-        require(block.timestamp >= round.resultTime, "Too early for price submission");
+        require(round.base.status == RoundStatus.LOCKED, "Round not in LOCKED status");
+        require(block.timestamp >= round.base.resultTime, "Too early for price submission");
         // Get latest price from Chainlink
         (, int256 price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
         // Validate price data
@@ -148,17 +100,16 @@ contract BitcoinPricePredictionPool is
         // Convert price to contract format (multiplied by 100)
         uint256 formattedPrice = uint256(price) * 100;
         // Submit the price
-        round.resultPrice = formattedPrice;
-        round.status = RoundStatus.RESULTED;
+        round.base.resultBtcPrice = formattedPrice;
+        round.base.status = RoundStatus.RESULTED;
         // Process winners
         address[] memory winners = priceToUsers[_roundId][formattedPrice];
-        round.winnerCount = winners.length;
-        round.hasWinner = winners.length > 0;
+        round.base.winnerTotalCounts = winners.length;
         // Handle closest prediction for last round if needed
         if (round.isLastRound && !round.hasWinner && round.isClosestMode) {
             findClosestPrediction(_roundId, formattedPrice);
         }
-        emit RoundResulted(_roundId, formattedPrice, round.hasWinner, round.winnerCount);
+        emit RoundResulted(_roundId, formattedPrice, round.base.winnerTotalCounts);
         emit PriceUpdateTriggered(_roundId, block.timestamp);
 
         // Call existing settle logic
@@ -192,12 +143,12 @@ contract BitcoinPricePredictionPool is
      * @notice Start a new prediction round for internal use
      * @dev Ensures previous round is finished (either SETTLED or expired).
      */
-    function _startNewRound() internal {
+    function _startNewRound() internal override {
         // If not the first round, ensure the previous round has ended
         if (currentRoundId > 0) {
             Round storage lastRound = rounds[currentRoundId];
             require(
-                lastRound.status == RoundStatus.SETTLED || block.timestamp > lastRound.settleTime,
+                lastRound.base.status == RoundStatus.SETTLED || block.timestamp > lastRound.base.settleTime,
                 "Previous round not finished"
             );
         }
@@ -217,18 +168,21 @@ contract BitcoinPricePredictionPool is
 
         // Create new round
         rounds[currentRoundId] = Round({
-            id: currentRoundId,
-            startTime: startTime,
-            endBettingTime: endBettingTime,
-            resultTime: resultTime,
-            settleTime: settleTime,
-            totalBetCounts: 0,
-            resultPrice: 0,
+            base: BaseRound({
+                id: currentRoundId,
+                startTime: startTime,
+                endBettingTime: endBettingTime,
+                resultTime: resultTime,
+                settleTime: settleTime,
+                resultBtcPrice: 0,
+                digitSum: 0,
+                totalBetCounts: 0,
+                winnerTotalCounts: 0,
+                status: RoundStatus.BETTING
+            }),
             hasWinner: false,
-            winnerCount: 0,
-            status: RoundStatus.BETTING,
             isLastRound: isLastRound,
-            isClosestMode: isLastRound && currentRoundId > 1 && !rounds[currentRoundId - 1].hasWinner
+            isClosestMode: isLastRound && currentRoundId > 1
         });
 
         if (isLastRound) {
@@ -249,9 +203,9 @@ contract BitcoinPricePredictionPool is
         Round storage round = rounds[currentRoundId];
 
         // Validate round and betting conditions
-        require(block.timestamp >= round.startTime, "Betting not started");
-        require(block.timestamp <= round.endBettingTime, "Betting period ended");
-        require(round.status == RoundStatus.BETTING, "Round not in betting status");
+        require(block.timestamp >= round.base.startTime, "Betting not started");
+        require(block.timestamp <= round.base.endBettingTime, "Betting period ended");
+        require(round.base.status == RoundStatus.BETTING, "Round not in betting status");
         require(_bets.length > 0, "No bets");
         require(_bets.length <= maxBetsPerRound, "Exceeds max bets per tx");
 
@@ -316,7 +270,7 @@ contract BitcoinPricePredictionPool is
             );
         }
         // Update round statistics
-        round.totalBetCounts += totalBetCounts;
+        round.base.totalBetCounts += totalBetCounts;
     }
 
     /**
@@ -328,23 +282,25 @@ contract BitcoinPricePredictionPool is
     function submitRoundResult(uint256 _roundId, uint256 _resultPrice) external onlyOwner whenNotPaused {
         Round storage round = rounds[_roundId];
 
-        require(round.status == RoundStatus.BETTING || round.status == RoundStatus.LOCKED, "Invalid round status");
-        require(block.timestamp >= round.resultTime, "Too early to submit result");
+        require(
+            round.base.status == RoundStatus.BETTING || round.base.status == RoundStatus.LOCKED, "Invalid round status"
+        );
+        require(block.timestamp >= round.base.resultTime, "Too early to submit result");
         require(_resultPrice > 0, "Invalid result price");
 
-        round.resultPrice = _resultPrice;
-        round.resultTime = block.timestamp;
-        round.status = RoundStatus.RESULTED;
+        round.base.resultBtcPrice = _resultPrice;
+        round.base.resultTime = block.timestamp;
+        round.base.status = RoundStatus.RESULTED;
 
         address[] memory winners = priceToUsers[_roundId][_resultPrice];
-        round.winnerCount = winners.length;
+        round.base.winnerTotalCounts = winners.length;
         round.hasWinner = winners.length > 0;
 
         if (round.isLastRound && !round.hasWinner && round.isClosestMode) {
             findClosestPrediction(_roundId, _resultPrice);
         }
 
-        emit RoundResulted(_roundId, _resultPrice, round.hasWinner, round.winnerCount);
+        emit RoundResulted(_roundId, _resultPrice, round.base.winnerTotalCounts);
 
         // Settle the round and distribute rewards
         _settleRound(_roundId);
@@ -398,10 +354,10 @@ contract BitcoinPricePredictionPool is
     function _settleRound(uint256 _roundId) internal {
         Round storage round = rounds[_roundId];
 
-        require(round.status == RoundStatus.RESULTED, "Round not in RESULTED status");
-        require(round.totalBetCounts > 0, "No bets to settle");
+        require(round.base.status == RoundStatus.RESULTED, "Round not in RESULTED status");
+        require(round.base.totalBetCounts > 0, "No bets to settle");
 
-        uint256 pool = currentInitialPoolAmount + round.totalBetCounts * minBetAmount;
+        uint256 pool = currentInitialPoolAmount + round.base.totalBetCounts * minBetAmount;
 
         // Get actual vault balance for verification
         // uint256 actualVaultBalance = IERC20(usdtToken).balanceOf(address(vault));
@@ -411,7 +367,7 @@ contract BitcoinPricePredictionPool is
         // console.log("Actual Vault Balance:", actualVaultBalance);
 
         // Get winners who predicted the exact price
-        address[] memory winners = priceToUsers[_roundId][round.resultPrice];
+        address[] memory winners = priceToUsers[_roundId][round.base.resultBtcPrice];
         uint256 winnerCount = winners.length;
         require(winnerCount > 0, "No winners to distribute");
 
@@ -440,7 +396,7 @@ contract BitcoinPricePredictionPool is
             address referrer = address(0);
             // Find the referrer for the winning bet
             for (uint256 j = 0; j < _userBets.length; j++) {
-                if (_userBets[j].betValue == round.resultPrice) {
+                if (_userBets[j].betValue == round.base.resultBtcPrice) {
                     referrer = userReferrers[winner];
                     break;
                 }
@@ -472,8 +428,8 @@ contract BitcoinPricePredictionPool is
         }
 
         // Process bet referral rewards (5% of each referred bet amount)
-        address[] memory refAddrList = new address[](round.totalBetCounts);
-        uint256[] memory refBetSum = new uint256[](round.totalBetCounts);
+        address[] memory refAddrList = new address[](round.base.totalBetCounts);
+        uint256[] memory refBetSum = new uint256[](round.base.totalBetCounts);
         uint256 uniqueRefCount = 0;
         address[] memory bettors = roundBettors[_roundId];
         // First, calculate total bet amount for each referrer
@@ -544,7 +500,7 @@ contract BitcoinPricePredictionPool is
             console.log("Total %s , Cur %s ", totalPlatformFees, currentInitialPoolAmount);
         }
 
-        round.status = RoundStatus.SETTLED;
+        round.base.status = RoundStatus.SETTLED;
     }
 
     /**
@@ -590,12 +546,12 @@ contract BitcoinPricePredictionPool is
     {
         Round storage round = rounds[currentRoundId];
         return (
-            round.id,
-            round.startTime,
-            round.endBettingTime,
-            round.resultTime,
-            round.totalBetCounts,
-            uint8(round.status), // cast enum to uint8!
+            round.base.id,
+            round.base.startTime,
+            round.base.endBettingTime,
+            round.base.resultTime,
+            round.base.totalBetCounts,
+            uint8(round.base.status), // cast enum to uint8!
             round.isLastRound,
             round.isClosestMode
         );
@@ -623,7 +579,7 @@ contract BitcoinPricePredictionPool is
         Round storage round = rounds[currentRoundId];
 
         // Calculate total pool (initial pool + current round bets)
-        totalPool = currentInitialPoolAmount + round.totalBetCounts * minBetAmount;
+        totalPool = currentInitialPoolAmount + round.base.totalBetCounts * minBetAmount;
 
         // Calculate total winner reward (WINNER_PERCENTAGE% of the pool)
         winnerRewardTotal = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
@@ -631,7 +587,7 @@ contract BitcoinPricePredictionPool is
         // Calculate winner referral reward
         winnerReferralReward = (totalPool * WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
 
-        return (currentRoundId, totalPool, winnerRewardTotal, winnerReferralReward, uint8(round.status));
+        return (currentRoundId, totalPool, winnerRewardTotal, winnerReferralReward, uint8(round.base.status));
     }
 
     /**
@@ -642,5 +598,53 @@ contract BitcoinPricePredictionPool is
      */
     function getPriceBettorCount(uint256 _roundId, uint256 _price) external view returns (uint256) {
         return priceToUsers[_roundId][_price].length;
+    }
+
+    /**
+     * @notice Chainlink Automation check function
+     * @dev Only returns true if the current round is in the correct state and the time threshold is met.
+     *      This prevents unnecessary or duplicate upkeeps.
+     * @return upkeepNeeded Boolean indicating if upkeep is needed
+     * @return performData Encoded data for performUpkeep
+     */
+    function checkUpkeep(bytes calldata /* checkData */ )
+        external
+        view
+        override
+        returns (bool upkeepNeeded, bytes memory performData)
+    {
+        Round storage round = rounds[currentRoundId];
+        if (round.base.status == RoundStatus.BETTING && block.timestamp >= round.base.endBettingTime) {
+            return (true, abi.encode(uint8(Action.LOCK), currentRoundId));
+        }
+        if (round.base.status == RoundStatus.LOCKED && block.timestamp >= round.base.resultTime) {
+            return (true, abi.encode(uint8(Action.REVEAL_SETTLE), currentRoundId));
+        }
+        if (round.base.status == RoundStatus.SETTLED && block.timestamp >= round.base.settleTime) {
+            return (true, abi.encode(uint8(Action.START_NEXT), currentRoundId));
+        }
+        return (false, "");
+    }
+
+    /**
+     * @notice Chainlink Automation perform function
+     * @dev Ensures each operation is only executed once for a given round and state.
+     *      If performUpkeep is called multiple times, subsequent calls will revert due to status checks.
+     * @param performData Encoded action data
+     */
+    function performUpkeep(bytes calldata performData) external override {
+        (uint8 action, uint256 roundId) = abi.decode(performData, (uint8, uint256));
+        emit AutomationCheckPerformed(roundId, block.timestamp, action);
+        require(roundId == currentRoundId, "Invalid roundId");
+
+        if (action == uint8(Action.LOCK)) {
+            _lockRound(roundId);
+        } else if (action == uint8(Action.REVEAL_SETTLE)) {
+            _revealAndSettle(roundId);
+        } else if (action == uint8(Action.START_NEXT)) {
+            _startNewRound();
+        } else {
+            revert Errors.UnknownAction();
+        }
     }
 }

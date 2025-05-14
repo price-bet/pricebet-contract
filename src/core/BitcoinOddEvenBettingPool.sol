@@ -7,12 +7,15 @@ import {BitcoinOddEvenBettingPoolStorage} from "../storage/BitcoinOddEvenBetting
 import {IBitcoinOddEvenBettingPool} from "../interfaces/IBitcoinOddEvenBettingPool.sol";
 import {IVault} from "../interfaces/IVault.sol";
 import {CommonPool} from "./CommonPool.sol";
+import {Errors} from "../libraries/Errors.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {AutomationCompatibleInterface} from "@chainlink/contracts/src/v0.8/automation/AutomationCompatible.sol";
+import {AggregatorV3Interface} from "@chainlink/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 /**
  * @title BitcoinOddEvenBettingPool
  * @notice Implements the logic for betting on the odd/even outcome of Bitcoin price digits sum.
@@ -27,7 +30,8 @@ contract BitcoinOddEvenBettingPool is
     ReentrancyGuardUpgradeable,
     BitcoinOddEvenBettingPoolStorage,
     IBitcoinOddEvenBettingPool,
-    CommonPool
+    CommonPool,
+    AutomationCompatibleInterface
 {
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {}
@@ -68,12 +72,12 @@ contract BitcoinOddEvenBettingPool is
     /**
      * @dev Internal function to create a new betting round.
      */
-    function _startNewRound() internal {
+    function _startNewRound() internal override {
         // If not the first round, ensure the previous round has ended
         if (currentRoundId > 0) {
             Round storage lastRound = rounds[currentRoundId];
             require(
-                lastRound.status == RoundStatus.SETTLED || block.timestamp > lastRound.settleTime,
+                lastRound.base.status == RoundStatus.SETTLED || block.timestamp > lastRound.base.settleTime,
                 "Previous round not finished"
             );
         }
@@ -86,12 +90,12 @@ contract BitcoinOddEvenBettingPool is
         uint256 settleTime = resultTime + 10 minutes; // 5 minutes for settlement
 
         Round storage round = rounds[currentRoundId];
-        round.id = currentRoundId;
-        round.startTime = startTime;
-        round.endBettingTime = endBettingTime;
-        round.resultTime = resultTime;
-        round.settleTime = settleTime;
-        round.status = RoundStatus.BETTING;
+        round.base.id = currentRoundId;
+        round.base.startTime = startTime;
+        round.base.endBettingTime = endBettingTime;
+        round.base.resultTime = resultTime;
+        round.base.settleTime = settleTime;
+        round.base.status = RoundStatus.BETTING;
 
         emit RoundCreated(currentRoundId, startTime, endBettingTime, resultTime);
     }
@@ -108,11 +112,11 @@ contract BitcoinOddEvenBettingPool is
      * @dev Can only be called ONCE per round, and only if status is BETTING and time threshold is met.
      * @param _roundId The round to lock
      */
-    function _lockRound(uint256 _roundId) internal {
+    function _lockRound(uint256 _roundId) internal override {
         Round storage round = rounds[_roundId];
-        require(round.status == RoundStatus.BETTING, "Round not in BETTING status");
-        require(block.timestamp >= round.endBettingTime, "Too early to lock");
-        round.status = RoundStatus.LOCKED;
+        require(round.base.status == RoundStatus.BETTING, "Round not in BETTING status");
+        require(block.timestamp >= round.base.endBettingTime, "Too early to lock");
+        round.base.status = RoundStatus.LOCKED;
         emit RoundStatusUpdated(_roundId, RoundStatus.LOCKED);
     }
 
@@ -131,8 +135,8 @@ contract BitcoinOddEvenBettingPool is
         // Get the current round
         Round storage round = rounds[currentRoundId];
         // Validate round and betting conditions
-        require(round.status == RoundStatus.BETTING, "Round is not in betting state");
-        require(block.timestamp < round.endBettingTime, "Betting period has ended");
+        require(round.base.status == RoundStatus.BETTING, "Round is not in betting state");
+        require(block.timestamp < round.base.endBettingTime, "Betting period has ended");
         require(_bets.length > 0, "No bets");
         // Validate referrer (cannot be self-referral)
         require(_referrer == address(0) || _referrer != msg.sender, "Cannot refer yourself");
@@ -203,10 +207,10 @@ contract BitcoinOddEvenBettingPool is
      */
     function lockRound() external onlyOwner {
         Round storage round = rounds[currentRoundId];
-        require(round.status == RoundStatus.BETTING, "Round is not in betting state");
+        require(round.base.status == RoundStatus.BETTING, "Round is not in betting state");
 
-        round.status = RoundStatus.LOCKED;
-        round.endBettingTime = block.timestamp;
+        round.base.status = RoundStatus.LOCKED;
+        round.base.endBettingTime = block.timestamp;
 
         emit RoundLocked(currentRoundId, block.timestamp);
     }
@@ -219,12 +223,14 @@ contract BitcoinOddEvenBettingPool is
      */
     function submitRoundResult(uint256 _roundId, uint256 _bitcoinPrice) external onlyOwner {
         Round storage round = rounds[_roundId];
-        require(round.status == RoundStatus.BETTING || round.status == RoundStatus.LOCKED, "Invalid round status");
-        require(block.timestamp >= round.resultTime, "Too early to submit result");
+        require(
+            round.base.status == RoundStatus.BETTING || round.base.status == RoundStatus.LOCKED, "Invalid round status"
+        );
+        require(block.timestamp >= round.base.resultTime, "Too early to submit result");
         // If round wasn't explicitly locked but endBettingTime passed
-        if (round.status == RoundStatus.BETTING) {
-            round.status = RoundStatus.LOCKED;
-            round.endBettingTime = block.timestamp;
+        if (round.base.status == RoundStatus.BETTING) {
+            round.base.status = RoundStatus.LOCKED;
+            round.base.endBettingTime = block.timestamp;
             emit RoundLocked(_roundId, block.timestamp);
         }
 
@@ -232,22 +238,44 @@ contract BitcoinOddEvenBettingPool is
         uint256 digitSum = _calculateDigitSum(_bitcoinPrice);
         // Determine if result is odd or even
         BetType result = digitSum % 2 == 0 ? BetType.ODD : BetType.EVEN;
-        round.status = RoundStatus.RESULTED;
+        round.base.status = RoundStatus.RESULTED;
         round.result = result;
-        round.bitcoinPrice = _bitcoinPrice;
-        round.digitSum = digitSum;
-        round.resultTime = block.timestamp;
+        round.base.resultBtcPrice = _bitcoinPrice;
+        round.base.digitSum = digitSum;
+        round.base.resultTime = block.timestamp;
 
         // Calculate winning totals
         if (result == BetType.ODD) {
-            round.winnerTotalCounts = round.oddTotalCounts;
+            round.base.winnerTotalCounts = round.oddTotalCounts;
         } else {
-            round.winnerTotalCounts = round.evenTotalCounts;
+            round.base.winnerTotalCounts = round.evenTotalCounts;
         }
 
         emit ResultSubmitted(_roundId, result, _bitcoinPrice, digitSum);
 
         // auto settle after receive the price.
+        _settleRound(_roundId);
+    }
+
+    function _revealAndSettle(uint256 _roundId) internal override {
+        Round storage round = rounds[_roundId];
+        require(round.base.status == RoundStatus.LOCKED, "Round not in LOCKED status");
+        require(block.timestamp >= round.base.resultTime, "Too early for price submission");
+        // Get latest price from Chainlink
+        (, int256 price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
+        // Validate price data
+        require(price > 0, "Invalid price");
+        require(updatedAt >= block.timestamp - 3600, "Stale price");
+        // NOTE: answeredInRound check is not strictly necessary for most price feeds
+        // Convert price to contract format (multiplied by 100)
+        uint256 formattedPrice = uint256(price) * 100;
+        // Submit the price
+        round.base.resultBtcPrice = formattedPrice;
+        round.base.status = RoundStatus.RESULTED;
+        emit RoundResulted(_roundId, formattedPrice, round.base.winnerTotalCounts);
+        emit PriceUpdateTriggered(_roundId, block.timestamp);
+
+        // Call existing settle logic
         _settleRound(_roundId);
     }
 
@@ -280,10 +308,10 @@ contract BitcoinOddEvenBettingPool is
      */
     function _settleRound(uint256 _roundId) internal {
         Round storage round = rounds[_roundId];
-        require(round.status == RoundStatus.RESULTED, "Round result not submitted");
+        require(round.base.status == RoundStatus.RESULTED, "Round result not submitted");
 
-        round.status = RoundStatus.SETTLED;
-        round.settleTime = block.timestamp;
+        round.base.status = RoundStatus.SETTLED;
+        round.base.settleTime = block.timestamp;
 
         // Calculate and distribute rewards
         _distributeRewards(_roundId);
@@ -312,15 +340,15 @@ contract BitcoinOddEvenBettingPool is
         address[] memory users = roundUsers[roundId];
 
         // 2. Distribute rewards to winners proportionally to their bet counts
-        if (round.winnerTotalCounts > 0) {
+        if (round.base.winnerTotalCounts > 0) {
             for (uint256 i = 0; i < users.length; i++) {
                 Bet[] storage bets = userBets[roundId][users[i]];
                 for (uint256 j = 0; j < bets.length; j++) {
                     if (bets[j].betValue == uint256(round.result)) {
                         // Calculate user's share of the winner reward
-                        uint256 reward = (winnerReward * bets[j].betCounts) / round.winnerTotalCounts;
+                        uint256 reward = (winnerReward * bets[j].betCounts) / round.base.winnerTotalCounts;
                         // console.log(
-                        //     "winnerTotalCounts %s User %s reward: %s", round.winnerTotalCounts, users[i], reward
+                        //     "winnerTotalCounts %s User %s reward: %s", round.base.winnerTotalCounts, users[i], reward
                         // );
                         if (reward > 0) {
                             userRewards[users[i]].pendingRewards += reward;
@@ -424,7 +452,7 @@ contract BitcoinOddEvenBettingPool is
             oddPotentialReward,
             evenPotentialReward,
             referralRewardTotal,
-            uint8(round.status)
+            uint8(round.base.status)
         );
     }
 
@@ -463,17 +491,17 @@ contract BitcoinOddEvenBettingPool is
     {
         Round storage round = rounds[roundId];
         return (
-            round.id,
-            round.startTime,
-            round.endBettingTime,
-            round.resultTime,
-            round.settleTime,
-            uint8(round.status),
+            round.base.id,
+            round.base.startTime,
+            round.base.endBettingTime,
+            round.base.resultTime,
+            round.base.settleTime,
+            uint8(round.base.status),
             round.oddTotalCounts,
             round.evenTotalCounts,
             uint256(round.result),
-            round.bitcoinPrice,
-            round.digitSum
+            round.base.resultBtcPrice,
+            round.base.digitSum
         );
     }
 
@@ -504,11 +532,11 @@ contract BitcoinOddEvenBettingPool is
         Round storage round = rounds[currentRoundId];
 
         return (
-            round.id,
-            round.startTime,
-            round.endBettingTime,
-            round.resultTime,
-            uint8(round.status),
+            round.base.id,
+            round.base.startTime,
+            round.base.endBettingTime,
+            round.base.resultTime,
+            uint8(round.base.status),
             round.oddTotalCounts,
             round.evenTotalCounts
         );
@@ -536,5 +564,53 @@ contract BitcoinOddEvenBettingPool is
         uint256 oldDuration = roundDuration;
         roundDuration = _roundDuration;
         emit RoundDurationUpdated(oldDuration, _roundDuration);
+    }
+
+    /**
+     * @notice Chainlink Automation check function
+     * @dev Only returns true if the current round is in the correct state and the time threshold is met.
+     *      This prevents unnecessary or duplicate upkeeps.
+     * @return upkeepNeeded Boolean indicating if upkeep is needed
+     * @return performData Encoded data for performUpkeep
+     */
+    function checkUpkeep(bytes calldata /* checkData */ )
+        external
+        view
+        override
+        returns (bool upkeepNeeded, bytes memory performData)
+    {
+        Round storage round = rounds[currentRoundId];
+        if (round.base.status == RoundStatus.BETTING && block.timestamp >= round.base.endBettingTime) {
+            return (true, abi.encode(uint8(Action.LOCK), currentRoundId));
+        }
+        if (round.base.status == RoundStatus.LOCKED && block.timestamp >= round.base.resultTime) {
+            return (true, abi.encode(uint8(Action.REVEAL_SETTLE), currentRoundId));
+        }
+        if (round.base.status == RoundStatus.SETTLED && block.timestamp >= round.base.settleTime) {
+            return (true, abi.encode(uint8(Action.START_NEXT), currentRoundId));
+        }
+        return (false, "");
+    }
+
+    /**
+     * @notice Chainlink Automation perform function
+     * @dev Ensures each operation is only executed once for a given round and state.
+     *      If performUpkeep is called multiple times, subsequent calls will revert due to status checks.
+     * @param performData Encoded action data
+     */
+    function performUpkeep(bytes calldata performData) external override {
+        (uint8 action, uint256 roundId) = abi.decode(performData, (uint8, uint256));
+        emit AutomationCheckPerformed(roundId, block.timestamp, action);
+        require(roundId == currentRoundId, "Invalid roundId");
+
+        if (action == uint8(Action.LOCK)) {
+            _lockRound(roundId);
+        } else if (action == uint8(Action.REVEAL_SETTLE)) {
+            _revealAndSettle(roundId);
+        } else if (action == uint8(Action.START_NEXT)) {
+            _startNewRound();
+        } else {
+            revert Errors.UnknownAction();
+        }
     }
 }
