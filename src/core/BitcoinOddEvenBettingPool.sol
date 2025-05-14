@@ -87,7 +87,7 @@ contract BitcoinOddEvenBettingPool is
         uint256 startTime = block.timestamp;
         uint256 endBettingTime = startTime + 5 minutes; // First 5minite for betting
         uint256 resultTime = endBettingTime + 20 minutes; // End of round for result
-        uint256 settleTime = resultTime + 10 minutes; // 5 minutes for settlement
+        uint256 settleTime = resultTime + 5 minutes; // 5 minutes for settlement
 
         Round storage round = rounds[currentRoundId];
         round.base.id = currentRoundId;
@@ -237,7 +237,7 @@ contract BitcoinOddEvenBettingPool is
         // Calculate digit sum from Bitcoin price
         uint256 digitSum = _calculateDigitSum(_bitcoinPrice);
         // Determine if result is odd or even
-        BetType result = digitSum % 2 == 0 ? BetType.ODD : BetType.EVEN;
+        BetType result = digitSum % 2 == 0 ? BetType.EVEN : BetType.ODD;
         round.base.status = RoundStatus.RESULTED;
         round.result = result;
         round.base.resultBtcPrice = _bitcoinPrice;
@@ -456,90 +456,53 @@ contract BitcoinOddEvenBettingPool is
         );
     }
 
-    /**
-     * @notice Returns detailed information about a round.
-     * @param roundId The round ID.
-     * @return id The round ID.
-     * @return startTime The round's start timestamp.
-     * @return endBettingTime The timestamp when betting locks.
-     * @return resultTime The timestamp when result is submitted.
-     * @return settleTime The timestamp when settlement is allowed.
-     * @return status The current status of the round.
-     * @return oddTotalCounts Total amount bet on odd.
-     * @return evenTotalCounts Total amount bet on even.
-     * @return result The result of the round (0 = ODD, 1 = EVEN).
-     * @return bitcoinPrice The Bitcoin price at result time.
-     * @return digitSum The digit sum of the Bitcoin price.
-     */
+    /// @inheritdoc IBitcoinOddEvenBettingPool
+    /// @dev Returns detailed information about a round.
     function getRoundInfo(uint256 roundId)
         external
         view
-        override
         returns (
             uint256 id,
             uint256 startTime,
             uint256 endBettingTime,
             uint256 resultTime,
             uint256 settleTime,
+            uint256 resultBtcPrice,
+            uint256 digitSum,
+            uint256 totalBetCounts,
+            uint256 winnerTotalCounts,
             uint8 status,
             uint256 oddTotalCounts,
             uint256 evenTotalCounts,
-            uint256 result,
-            uint256 bitcoinPrice,
-            uint256 digitSum
+            uint8 result
         )
     {
         Round storage round = rounds[roundId];
+        BaseRound storage base = round.base;
         return (
-            round.base.id,
-            round.base.startTime,
-            round.base.endBettingTime,
-            round.base.resultTime,
-            round.base.settleTime,
-            uint8(round.base.status),
+            base.id,
+            base.startTime,
+            base.endBettingTime,
+            base.resultTime,
+            base.settleTime,
+            base.resultBtcPrice,
+            base.digitSum,
+            base.totalBetCounts,
+            base.winnerTotalCounts,
+            uint8(base.status),
             round.oddTotalCounts,
             round.evenTotalCounts,
-            uint256(round.result),
-            round.base.resultBtcPrice,
-            round.base.digitSum
+            uint8(round.result)
         );
     }
 
     /**
-     * @notice Returns summary info for the current round.
-     * @return id The round ID.
-     * @return startTime The round's start timestamp.
-     * @return endBettingTime The timestamp when betting locks.
-     * @return resultTime The timestamp when result is submitted.
-     * @return status The current status of the round.
-     * @return oddTotalCounts Total amount bet on odd.
-     * @return evenTotalCounts Total amount bet on even.
+     * @notice Returns the BaseRound struct for a given roundId.
+     * @param roundId The round ID.
+     * @return base The BaseRound struct.
      */
-    function getCurrentRound()
-        external
-        view
-        override
-        returns (
-            uint256 id,
-            uint256 startTime,
-            uint256 endBettingTime,
-            uint256 resultTime,
-            uint8 status,
-            uint256 oddTotalCounts,
-            uint256 evenTotalCounts
-        )
-    {
-        Round storage round = rounds[currentRoundId];
-
-        return (
-            round.base.id,
-            round.base.startTime,
-            round.base.endBettingTime,
-            round.base.resultTime,
-            uint8(round.base.status),
-            round.oddTotalCounts,
-            round.evenTotalCounts
-        );
+    function getBaseRound(uint256 roundId) external view override returns (BaseRound memory base) {
+        return rounds[roundId].base;
     }
 
     /**

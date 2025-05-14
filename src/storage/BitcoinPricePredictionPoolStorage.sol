@@ -10,7 +10,6 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
     /// @notice Information about each prediction round.
     struct Round {
         BaseRound base;
-        bool hasWinner;
         bool isLastRound;
         bool isClosestMode;
     }

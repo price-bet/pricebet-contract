@@ -66,6 +66,7 @@ interface ICommon {
             uint256 totalReferralRewards
         );
 
+    function getBaseRound(uint256 roundId) external view returns (CommonStorage.BaseRound memory base);
     /**
      * @dev Get the user's win rate (×10000, e.g., 5000 = 50%).
      * @param user The address of the user.

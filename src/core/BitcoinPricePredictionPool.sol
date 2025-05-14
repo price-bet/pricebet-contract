@@ -106,7 +106,7 @@ contract BitcoinPricePredictionPool is
         address[] memory winners = priceToUsers[_roundId][formattedPrice];
         round.base.winnerTotalCounts = winners.length;
         // Handle closest prediction for last round if needed
-        if (round.isLastRound && !round.hasWinner && round.isClosestMode) {
+        if (round.isLastRound && round.isClosestMode) {
             findClosestPrediction(_roundId, formattedPrice);
         }
         emit RoundResulted(_roundId, formattedPrice, round.base.winnerTotalCounts);
@@ -175,12 +175,11 @@ contract BitcoinPricePredictionPool is
                 resultTime: resultTime,
                 settleTime: settleTime,
                 resultBtcPrice: 0,
-                digitSum: 0,
+                digitSum: 2,
                 totalBetCounts: 0,
                 winnerTotalCounts: 0,
                 status: RoundStatus.BETTING
             }),
-            hasWinner: false,
             isLastRound: isLastRound,
             isClosestMode: isLastRound && currentRoundId > 1
         });
@@ -294,9 +293,8 @@ contract BitcoinPricePredictionPool is
 
         address[] memory winners = priceToUsers[_roundId][_resultPrice];
         round.base.winnerTotalCounts = winners.length;
-        round.hasWinner = winners.length > 0;
 
-        if (round.isLastRound && !round.hasWinner && round.isClosestMode) {
+        if (round.isLastRound && round.isClosestMode) {
             findClosestPrediction(_roundId, _resultPrice);
         }
 
@@ -520,17 +518,17 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Get current round information.
-     * @return id Round ID.
-     * @return startTime Round start time.
-     * @return endBettingTime End of betting period.
-     * @return resultTime Time when result will be announced.
-     * @return totalBetCounts Number of bets in this round.
-     * @return status Current round status (as uint8, corresponds to RoundStatus enum).
-     * @return isLastRound Whether this is the last round.
-     * @return isClosestMode Whether closest prediction mode is active.
+     * @notice Returns the BaseRound struct for a given roundId.
+     * @param roundId The round ID.
+     * @return base The BaseRound struct.
      */
-    function getCurrentRound()
+    function getBaseRound(uint256 roundId) external view override returns (BaseRound memory base) {
+        return rounds[roundId].base;
+    }
+
+    ///inheritdoc IBitcoinPricePredictionPool
+    /// @notice Get all information of a specific round
+    function getRoundInfo(uint256 roundId)
         external
         view
         returns (
@@ -538,20 +536,29 @@ contract BitcoinPricePredictionPool is
             uint256 startTime,
             uint256 endBettingTime,
             uint256 resultTime,
+            uint256 settleTime,
+            uint256 resultBtcPrice,
+            uint256 digitSum,
             uint256 totalBetCounts,
+            uint256 winnerTotalCounts,
             uint8 status,
             bool isLastRound,
             bool isClosestMode
         )
     {
-        Round storage round = rounds[currentRoundId];
+        Round storage round = rounds[roundId];
+        BaseRound storage base = round.base;
         return (
-            round.base.id,
-            round.base.startTime,
-            round.base.endBettingTime,
-            round.base.resultTime,
-            round.base.totalBetCounts,
-            uint8(round.base.status), // cast enum to uint8!
+            base.id,
+            base.startTime,
+            base.endBettingTime,
+            base.resultTime,
+            base.settleTime,
+            base.resultBtcPrice,
+            base.digitSum,
+            base.totalBetCounts,
+            base.winnerTotalCounts,
+            uint8(base.status),
             round.isLastRound,
             round.isClosestMode
         );

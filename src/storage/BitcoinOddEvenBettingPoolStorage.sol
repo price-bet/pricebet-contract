@@ -21,8 +21,8 @@ contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
 
     // Enum for bet type: ODD or EVEN
     enum BetType {
-        ODD,
-        EVEN
+        EVEN,
+        ODD
     }
 
     uint256 public roundDuration;
