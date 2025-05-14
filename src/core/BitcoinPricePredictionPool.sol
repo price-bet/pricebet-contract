@@ -37,8 +37,6 @@ contract BitcoinPricePredictionPool is
     /// @notice Last price update timestamp
     uint256 public lastPriceUpdateTime;
 
-    /* ========== EVENTS ========== */
-
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {}
 
