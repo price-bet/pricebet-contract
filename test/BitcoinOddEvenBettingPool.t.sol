@@ -88,7 +88,6 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         assertEq(address(pool.usdtToken()), address(mockUSDT));
         assertEq(pool.referralBetPercentage(), REFERRAL_PERCENTAGE);
         assertEq(pool.currentRoundId(), 1);
-
         (
             uint256 id,
             uint256 startTime,
@@ -311,6 +310,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         pool.submitRoundResult(1, bitcoinPrice);
 
         (,,,,,,,, uint8 status,,,) = pool.getRoundInfo(1);
+
         assertEq(status, 3); // SETTLED = 3
         assertEq(pool.currentRoundId(), 1);
     }
@@ -551,6 +551,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         // Round 2: EVEN
         vm.prank(owner);
         pool.startNewRound();
+
         bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
         vm.prank(user2);
         pool.placeBets(bets, address(0));

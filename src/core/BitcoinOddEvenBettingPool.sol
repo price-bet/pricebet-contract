@@ -60,6 +60,7 @@ contract BitcoinOddEvenBettingPool is
         __ReentrancyGuard_init();
         __CommonPool_init(_usdtToken, _vault, _minBetAmount, _referralPercentage, _btcPriceFeed);
 
+
         require(_platformFeePercentage <= 1000, "Fee too high"); // Max 10%
         require(_platformFeePercentage + _referralPercentage <= 1000, "Total fees too high");
 
@@ -179,6 +180,7 @@ contract BitcoinOddEvenBettingPool is
         emit BetPlaced(currentRoundId, msg.sender, evenTotalCounts, oddTotalCounts, fixedReferrer, block.timestamp);
 
         vault.deposit(msg.sender, totalBetCounts * minBetAmount);
+
     }
 
     // ---------------------- Result Submission & Settlement ----------------------
@@ -193,6 +195,7 @@ contract BitcoinOddEvenBettingPool is
         Round storage round = rounds[_roundId];
         _checkRoundRevealable(round.base);
         _processRoundResult(_roundId, _bitcoinPrice, false);
+
     }
 
     /**
@@ -201,6 +204,7 @@ contract BitcoinOddEvenBettingPool is
      * @param _roundId Round ID.
      */
     function _revealAndSettle(uint256 _roundId) internal override {
+
         Round storage round = rounds[_roundId];
         _checkRoundRevealable(round.base);
 
@@ -258,6 +262,7 @@ contract BitcoinOddEvenBettingPool is
     function settleRound(uint256 _roundId) external onlyOwner {
         _settleRound(_roundId);
     }
+
 
     /**
      * @dev Internal function to settle a round and distribute rewards.
@@ -373,6 +378,7 @@ contract BitcoinOddEvenBettingPool is
                     totalReferralReward += refReward;
                     vault.unlockBet(referrer, refReward);
                 }
+
             }
         }
         // 3. The remaining pool is collected as platform service fee
