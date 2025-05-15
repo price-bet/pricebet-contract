@@ -96,7 +96,9 @@ contract DeployBothScript is BaseDeployScript {
         console.log("BitcoinOddEvenBettingPool deployed at:", oddEvenPool);
 
         // Initialize Odd-Even Vault and Pool
-        oePool.initialize(owner, usdtAddress, oddEvenVault, feePercentage, referralBetPercentage, minBetAmountOddEven);
+        oePool.initialize(
+            owner, usdtAddress, oddEvenVault, feePercentage, referralBetPercentage, minBetAmountOddEven, btcPriceFeed
+        );
         vOddEven.initialize(usdtAddress, oddEvenPool);
         console.log("OddEven Pool initialized with minBetAmount:", minBetAmountOddEven);
 

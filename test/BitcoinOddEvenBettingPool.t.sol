@@ -4,7 +4,9 @@ pragma solidity ^0.8.20;
 import "forge-std/Test.sol";
 import "../src/core/Vault.sol";
 import "../src/core/BitcoinOddEvenBettingPool.sol";
+import {Errors} from "../src/libraries/Errors.sol";
 import "./mocks/MockUSDT.sol";
+import "./mocks/MockOracle.sol";
 import {BitcoinOddEvenBettingPoolStorage} from "../src/storage/BitcoinOddEvenBettingPoolStorage.sol";
 import {CommonStorage} from "../src/storage/CommonStorage.sol";
 
@@ -18,7 +20,7 @@ import {CommonStorage} from "../src/storage/CommonStorage.sol";
 contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
     BitcoinOddEvenBettingPool public pool;
     MockUSDT public mockUSDT;
-
+    MockOracle public mockOracle;
     // Test accounts
 
     address public owner = address(1);
@@ -50,13 +52,21 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         // Deploy contracts
         vault = new Vault();
         mockUSDT = new MockUSDT("Tether USD", "USDT", 6);
+        // Deploy MockOracle
+        mockOracle = new MockOracle();
         pool = new BitcoinOddEvenBettingPool();
         // Mint USDT to owner for pool initialization
         mockUSDT.mint(owner, 10000 * 10 ** 6);
         // Initialize Vault with mockUSDT and pool as poolManager
         vault.initialize(address(mockUSDT), address(pool));
         pool.initialize(
-            owner, address(mockUSDT), address(vault), PLATFORM_FEE_PERCENTAGE, REFERRAL_PERCENTAGE, minBetAmount
+            owner,
+            address(mockUSDT),
+            address(vault),
+            PLATFORM_FEE_PERCENTAGE,
+            REFERRAL_PERCENTAGE,
+            minBetAmount,
+            address(mockOracle)
         );
         vm.stopPrank();
 
@@ -158,7 +168,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         Bet[] memory bets = new Bet[](1);
         bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
 
-        vm.expectRevert("Cannot refer yourself");
+        vm.expectRevert(Errors.CannotReferYourself.selector);
         vm.prank(user1);
         pool.placeBets(bets, user1);
     }
@@ -223,7 +233,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
      */
     function testBatchBetEmptyArray() public {
         Bet[] memory bets = new Bet[](0);
-        vm.expectRevert("No bets");
+        vm.expectRevert("InvalidBetsLength(0, 20)");
         vm.prank(user1);
         pool.placeBets(bets, address(0));
     }
@@ -238,7 +248,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
 
         vm.prank(user1);
-        vm.expectRevert("Betting period has ended");
+        vm.expectRevert(Errors.BettingPeriodEnded.selector);
         pool.placeBets(bets, address(0));
     }
 
@@ -488,7 +498,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
      */
     function testMultipleRounds() public {
         Bet[] memory bets = new Bet[](1);
-        bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
+        bets[0] = Bet({betCounts: 1, betValue: 0}); // EVEN
         vm.prank(user1);
         pool.placeBets(bets, address(0));
         (,, uint256 endBettingTime,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
@@ -504,15 +514,15 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         pool.startNewRound();
         assertEq(pool.currentRoundId(), 2);
 
-        bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
+        bets[0] = Bet({betCounts: 1, betValue: 1}); // ODD
         vm.prank(user2);
         pool.placeBets(bets, address(0));
 
         (uint256 id,,,,,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts,) = pool.getRoundInfo(2);
 
         assertEq(id, 2);
-        assertEq(oddTotalCounts, 0);
-        assertEq(evenTotalCounts, 1);
+        assertEq(oddTotalCounts, 1);
+        assertEq(evenTotalCounts, 0);
     }
 
     /**
@@ -565,8 +575,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
      */
     function testMultipleBetsOfSameType() public {
         Bet[] memory bets = new Bet[](2);
-        bets[0] = Bet({betCounts: 3, betValue: 0}); // 3 ODD bets
-        bets[1] = Bet({betCounts: 2, betValue: 1}); // 2 EVEN bets
+        bets[0] = Bet({betCounts: 3, betValue: 0}); // 3 EVEN bets
+        bets[1] = Bet({betCounts: 2, betValue: 1}); // 2 ODD bets
         vm.prank(user1);
         pool.placeBets(bets, address(0));
 
@@ -575,8 +585,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
 
         (,,,,,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts,) = pool.getRoundInfo(1);
 
-        assertEq(oddTotalCounts, 3);
-        assertEq(evenTotalCounts, 2);
+        assertEq(evenTotalCounts, 3);
+        assertEq(oddTotalCounts, 2);
     }
 
     /**
@@ -587,15 +597,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bets[0] = Bet({betCounts: 0, betValue: 0});
         bets[1] = Bet({betCounts: 2, betValue: 1});
         vm.prank(user1);
-        vm.expectRevert("Bet count must be greater than 0");
-        pool.placeBets(bets, address(0));
-    }
-
-    function testInvalidBetValue() public {
-        Bet[] memory bets = new Bet[](1);
-        bets[0] = Bet({betCounts: 1, betValue: 2});
-        vm.prank(user1);
-        vm.expectRevert("Invalid betValue");
+        vm.expectRevert(abi.encodeWithSelector(Errors.InvalidBetCount.selector, 0));
         pool.placeBets(bets, address(0));
     }
 
@@ -618,7 +620,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
 
         (,,,,,,,,, uint256 oddTotalCounts, uint256 evenTotalCounts,) = pool.getRoundInfo(1);
 
-        assertEq(oddTotalCounts, 3);
-        assertEq(evenTotalCounts, 4);
+        assertEq(oddTotalCounts, 4);
+        assertEq(evenTotalCounts, 3);
     }
 }

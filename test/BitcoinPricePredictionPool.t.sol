@@ -286,9 +286,12 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
 
         vm.prank(user2);
         pool.placeBets(bets2, address(0));
+        (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        vm.prank(owner);
+        pool.lockRound();
 
         (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
-
         vm.warp(resultTime + 1);
 
         // Set oracle price for the round result
@@ -376,8 +379,12 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         vm.prank(user2);
         pool.placeBets(bets2, address(0));
 
-        (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
 
+        vm.prank(owner);
+        pool.lockRound();
+        (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(resultTime + 1);
 
         vm.prank(pool.owner());
@@ -574,7 +581,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
      */
     function testCannotLockRoundTooEarly() public {
         bytes memory performData = abi.encode(uint8(Action.LOCK), pool.currentRoundId());
-        vm.expectRevert("Too early to lock");
+        vm.expectRevert(Errors.TooEarlyToLock.selector);
         pool.performUpkeep(performData);
     }
 
@@ -595,7 +602,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         console.log("resultTime %s, block.timestamp %s", resultTime, block.timestamp);
         // Warp to just before the resultTime to ensure it's too early to reveal/settle
         bytes memory performData2 = abi.encode(uint8(CommonStorage.Action.REVEAL_SETTLE), pool.currentRoundId());
-        vm.expectRevert("Too early for price submission");
+        vm.expectRevert(Errors.TooEarlyForPriceSubmission.selector);
         pool.performUpkeep(performData2);
     }
     /**

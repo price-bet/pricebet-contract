@@ -20,9 +20,6 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
     /// @notice Mapping from round ID to round information.
     mapping(uint256 => Round) public rounds;
 
-    /// @notice Mapping from round ID and predicted price to user addresses.
-    mapping(uint256 => mapping(uint256 => address[])) public priceToUsers;
-
     /// @notice Mapping from round ID to closest price difference (for closest mode).
     mapping(uint256 => uint256) public closestPriceDiff;
 
@@ -34,11 +31,15 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
     /// @notice Emitted when the pool is initialized.
     event PoolInitialized(uint256 timestamp);
 
-    /// @notice Emitted when a new round starts.
-    event RoundStarted(uint256 indexed roundId, uint256 startTime, uint256 endBettingTime, uint256 resultTime);
-
     /// @notice Emitted when a user places a bet.
-    event BetPlaced(uint256 indexed roundId, address indexed user, uint256 amount, uint256 betValue, address referrer);
+    event BetPlaced(
+        uint256 indexed roundId,
+        address indexed user,
+        uint256 betCounts,
+        uint256 betValue,
+        address referrer,
+        uint256 betTime
+    );
 
     /// @notice Emitted when a reward is booked for a user.
     event RewardBooked(uint256 indexed roundId, address indexed user, uint256 amount, string rewardType);

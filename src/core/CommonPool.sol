@@ -6,14 +6,16 @@ import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/ut
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {AggregatorV3Interface} from "@chainlink/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 import {IVault} from "../interfaces/IVault.sol";
 import {ICommon} from "../interfaces/ICommon.sol";
 import {CommonStorage} from "../storage/CommonStorage.sol";
+import {Errors} from "../libraries/Errors.sol";
 
 /**
  * @title CommonPool
- * @notice Base contract providing common functionality for prediction pools
- * @dev Implements common user statistics, reward management, and referral tracking
+ * @notice Base contract providing common functionality for prediction pools.
+ * @dev Implements user statistics, reward management, referral tracking, and basic pool configuration.
  */
 abstract contract CommonPool is
     Initializable,
@@ -23,34 +25,40 @@ abstract contract CommonPool is
     CommonStorage,
     ICommon
 {
+    // ---------------------- Initialization ----------------------
     /**
-     * @notice Initialize the common pool functionality
-     * @param _usdtToken USDT token contract address
-     * @param _vault Vault contract address for asset custody
-     * @param _minBetAmount Minimum bet amount
-     * @param _referralBetPercentage Percentage for referral bet rewards
+     * @notice Initialize the common pool configuration.
+     * @param _usdtToken USDT token address.
+     * @param _vault Vault contract address.
+     * @param _minBetAmount Minimum bet amount.
+     * @param _referralBetPercentage Referral bet reward percentage.
+     * @param _btcPriceFeed Chainlink BTC/USD price feed address.
      */
     function __CommonPool_init(
         address _usdtToken,
         address _vault,
         uint256 _minBetAmount,
-        uint256 _referralBetPercentage
+        uint256 _referralBetPercentage,
+        address _btcPriceFeed
     ) internal onlyInitializing {
         require(_usdtToken != address(0), "Invalid USDT token address");
         require(_vault != address(0), "Invalid vault address");
+        require(_btcPriceFeed != address(0), "Invalid price feed address");
         require(_minBetAmount > 0, "Min bet amount must be greater than 0");
 
         usdtToken = IERC20(_usdtToken);
         vault = IVault(_vault);
+        btcPriceFeed = AggregatorV3Interface(_btcPriceFeed);
         minBetAmount = _minBetAmount;
         referralBetPercentage = _referralBetPercentage;
-        maxBetsPerRound = 20; // Default value
+        maxBetsPerRound = 20;
         launchTimestamp = block.timestamp;
     }
 
+    // ---------------------- Admin Setters ----------------------
     /**
-     * @notice Set the maximum number of bets per user per round (onlyOwner)
-     * @param _maxBets New maximum bets per round
+     * @notice Set the maximum number of bets per user per round.
+     * @param _maxBets New maximum.
      */
     function setMaxBetsPerRound(uint256 _maxBets) external onlyOwner {
         require(_maxBets > 0 && _maxBets <= 100, "Invalid max bets");
@@ -59,24 +67,56 @@ abstract contract CommonPool is
     }
 
     /**
-     * @notice Deploy the vault contract
-     * @param token_ Token address
-     * @param vault_ Vault address
+     * @notice Deploy or update the vault contract.
+     * @param token_ Token address managed by the vault.
+     * @param vault_ Vault contract address.
      */
     function deployVault(address token_, address vault_) external onlyOwner whenNotPaused {
         _deployVault(token_, vault_);
     }
 
     /**
-     * @notice Deploy the vault contract (internal implementation)
-     * @param underlyingToken Token address
-     * @param vault_ Vault address
+     * @notice Internal deploy vault logic.
+     * @param underlyingToken Token address.
+     * @param vault_ Vault contract address.
      */
     function _deployVault(address underlyingToken, address vault_) internal {
         vault = IVault(vault_);
         vault.initialize(underlyingToken, address(this));
         emit VaultCreated(underlyingToken, vault_);
     }
+    /**
+     * @notice Set platform fee percentage.
+     * @param _percentage New platform fee percentage.
+     */
+
+    function setPlatformFeePercentage(uint256 _percentage) external onlyOwner whenNotPaused {
+        require(_percentage <= 3000, "Percentage cannot exceed 30%");
+        uint256 oldPercentage = platformFeePercentage;
+        platformFeePercentage = _percentage;
+        emit PlatformFeePercentageUpdated(oldPercentage, _percentage);
+    }
+    /**
+     * @notice Set referral bet reward percentage.
+     * @param _percentage New referral bet percentage.
+     */
+
+    function setReferralBetPercentage(uint256 _percentage) external onlyOwner whenNotPaused {
+        require(_percentage <= 1000, "Percentage cannot exceed 10%");
+        uint256 oldPercentage = referralBetPercentage;
+        referralBetPercentage = _percentage;
+        emit ReferralPercentageUpdated(oldPercentage, _percentage);
+    }
+    /**
+     * @notice Set minimum bet amount.
+     * @param _minBetAmount New minimum bet amount.
+     */
+
+    function setMinBetAmount(uint256 _minBetAmount) external onlyOwner whenNotPaused {
+        require(_minBetAmount > 0, "Min bet amount must be greater than 0");
+        minBetAmount = _minBetAmount;
+    }
+    // ---------------------- User Query Functions ----------------------
 
     /**
      * @notice Get all bets of a user in a round.
@@ -93,13 +133,8 @@ abstract contract CommonPool is
     }
 
     /**
-     * @notice Get comprehensive statistics for a user
-     * @param user Address of the user
-     * @return totalBetCounts Total number of bets placed by the user
-     * @return totalWins Total number of winning bets
-     * @return totalLosses Total number of losing bets
-     * @return totalReferrals Total number of referrals made by the user
-     * @return totalReferralRewards Total referral rewards earned by the user
+     * @notice Get comprehensive statistics for a user.
+     * @param user User address.
      */
     function getUserStats(address user)
         external
@@ -119,9 +154,9 @@ abstract contract CommonPool is
     }
 
     /**
-     * @notice Get user's win rate (wins / total bets * 10000)
-     * @param user Address of the user
-     * @return winRate User's win rate, multiplied by 10000 (e.g. 5000 = 50%)
+     * @notice Get user's win rate (wins / total bets * 10000).
+     * @param user User address.
+     * @return winRate User's win rate, multiplied by 10000 (e.g. 5000 = 50%).
      */
     function getUserWinRate(address user) external view override returns (uint256 winRate) {
         UserStats storage stats = userStats[user];
@@ -164,10 +199,10 @@ abstract contract CommonPool is
     }
 
     /**
-     * @notice Returns the net profit and profit percentage of a user
-     * @param user The address of the user
-     * @return netProfit Net profit (winAmount - betAmount)
-     * @return profitPercentage Profit rate in basis points (10000 = 100%)
+     * @notice Returns the net profit and profit percentage of a user.
+     * @param user User address.
+     * @return netProfit Net profit (winAmount - betAmount).
+     * @return profitPercentage Profit rate in basis points (10000 = 100%).
      */
     function getUserProfitLoss(address user)
         external
@@ -197,88 +232,6 @@ abstract contract CommonPool is
     }
 
     /**
-     * @notice Allows users to claim a specific amount of their accumulated rewards
-     * @dev This includes winner rewards, winner referral rewards, and referral bet rewards
-     * @param amount The specific amount of rewards to claim
-     */
-    function claimRewards(uint256 amount) external virtual nonReentrant whenNotPaused {
-        require(amount > 0, "Amount must be greater than 0");
-
-        UserRewards storage rewards = userRewards[msg.sender];
-        require(rewards.pendingRewards >= amount, "Insufficient pending rewards");
-
-        rewards.pendingRewards -= amount;
-        rewards.claimedRewards += amount;
-
-        vault.withdraw(msg.sender, msg.sender, amount);
-
-        emit RewardClaimed(msg.sender, amount);
-    }
-
-    /**
-     * @notice Claim the accumulated platform fee (owner only)
-     * @param to Address to receive the platform fee
-     */
-    function claimPlatformFee(address to) external virtual onlyOwner nonReentrant whenNotPaused {
-        require(totalPlatformFees > 0, "No platform fee");
-        require(to != address(0), "Invalid recipient address");
-
-        uint256 fee = totalPlatformFees;
-        totalPlatformFees = 0;
-
-        vault.withdraw(to, to, fee);
-
-        emit PlatformFeeClaimed(to, fee);
-    }
-
-    /**
-     * @notice Check if the contract is nearing the 200-day deadline
-     * @return Whether nearing deadline
-     */
-    function isNearingDeadline() public view returns (bool) {
-        return (block.timestamp - launchTimestamp > (MAX_DURATION_DAYS - 10) * SECONDS_PER_DAY);
-    }
-
-    /**
-     * @notice Get the number of days the contract has been running
-     * @return Number of days
-     */
-    function getContractRunDays() public view returns (uint256) {
-        return (block.timestamp - launchTimestamp) / SECONDS_PER_DAY;
-    }
-
-    /**
-     * @notice Set platform fee percentage (only callable by owner)
-     * @param _percentage New platform fee percentage
-     */
-    function setPlatformFeePercentage(uint256 _percentage) external onlyOwner whenNotPaused {
-        require(_percentage <= 3000, "Percentage cannot exceed 30%");
-        uint256 oldPercentage = platformFeePercentage;
-        platformFeePercentage = _percentage;
-        emit PlatformFeePercentageUpdated(oldPercentage, _percentage);
-    }
-
-    /**
-     * @notice Set referral bet percentage (only callable by owner)
-     * @param _percentage New referral bet percentage
-     */
-    function setReferralBetPercentage(uint256 _percentage) external onlyOwner whenNotPaused {
-        require(_percentage <= 1000, "Percentage cannot exceed 10%");
-        uint256 oldPercentage = referralBetPercentage;
-        referralBetPercentage = _percentage;
-        emit ReferralPercentageUpdated(oldPercentage, _percentage);
-    }
-
-    /**
-     * @notice Set minimum bet amount (only callable by owner).
-     * @param _minBetAmount New minimum bet amount.
-     */
-    function setMinBetAmount(uint256 _minBetAmount) external onlyOwner whenNotPaused {
-        require(_minBetAmount > 0, "Min bet amount must be greater than 0");
-        minBetAmount = _minBetAmount;
-    }
-
-    /**
      * @notice Get overall pool statistics
      * @return poolTotalBalance Current pool balance in vault
      * @return totalPlatformFee Total platform fee accumulated
@@ -304,20 +257,216 @@ abstract contract CommonPool is
         maxBetsPerRound_ = maxBetsPerRound;
     }
 
+    // ---------------------- User Actions ----------------------
     /**
-     * @notice Pause the contract (only callable by owner)
+     * @notice Allows users to claim a specific amount of their accumulated rewards.
+     * @param amount The amount to claim.
      */
+    function claimRewards(uint256 amount) external virtual nonReentrant whenNotPaused {
+        require(amount > 0, "Amount must be greater than 0");
+        UserRewards storage rewards = userRewards[msg.sender];
+        require(rewards.pendingRewards >= amount, "Insufficient pending rewards");
+
+        rewards.pendingRewards -= amount;
+        rewards.claimedRewards += amount;
+
+        vault.withdraw(msg.sender, msg.sender, amount);
+
+        emit RewardClaimed(msg.sender, amount);
+    }
+
+    /**
+     * @notice Claim the accumulated platform fee (onlyOwner).
+     * @param to Address to receive the fee.
+     */
+    function claimPlatformFee(address to) external virtual onlyOwner nonReentrant whenNotPaused {
+        require(totalPlatformFees > 0, "No platform fee");
+        require(to != address(0), "Invalid recipient address");
+
+        uint256 fee = totalPlatformFees;
+        totalPlatformFees = 0;
+
+        vault.withdraw(to, to, fee);
+
+        emit PlatformFeeClaimed(to, fee);
+    }
+
+    // ---------------------- Utility Functions ----------------------
+
+    /**
+     * @notice Check if the contract is nearing the 200-day deadline.
+     */
+    function isNearingDeadline() public view returns (bool) {
+        return (block.timestamp - launchTimestamp > (MAX_DURATION_DAYS - 10) * SECONDS_PER_DAY);
+    }
+
+    /**
+     * @notice Get the number of days the contract has been running.
+     */
+    function getContractRunDays() public view returns (uint256) {
+        return (block.timestamp - launchTimestamp) / SECONDS_PER_DAY;
+    }
+    /**
+     * @notice Pause the contract (onlyOwner).
+     */
+
     function pause() external onlyOwner {
         _pause();
     }
 
     /**
-     * @notice Unpause the contract (only callable by owner)
+     * @notice Unpause the contract (onlyOwner).
      */
     function unpause() external onlyOwner {
         _unpause();
     }
 
+    // ---------------------- Internal/Modifier Logic ----------------------
+    /// @notice Checks if a round is active for betting (internal version, storage parameter).
+    /// @dev Reverts with custom errors if not active.
+    /// @param base The BaseRound struct in storage to check.
+    function _checkBettingRoundActive(BaseRound storage base) internal view {
+        if (block.timestamp < base.startTime) {
+            revert Errors.BettingNotStarted();
+        }
+        if (block.timestamp > base.endBettingTime) {
+            revert Errors.BettingPeriodEnded();
+        }
+        if (base.status != RoundStatus.BETTING) {
+            revert Errors.RoundNotInBettingStatus();
+        }
+    }
+
+    /**
+     * @notice Checks whether the round can be locked.
+     * @dev Reverts if the round status is not BETTING or if the current timestamp is less than the round's endBettingTime.
+     * @param base The round to check (storage pointer).
+     */
+    function _checkRoundCanLock(BaseRound storage base) internal view {
+        if (base.status != RoundStatus.BETTING) {
+            revert Errors.RoundNotInBettingStatus();
+        }
+        if (block.timestamp < base.endBettingTime) {
+            revert Errors.TooEarlyToLock();
+        }
+    }
+
+    /**
+     * @notice Checks if a round is eligible for result reveal.
+     * @dev Reverts if the round is not in LOCKED status or resultTime not reached.
+     * @param base The round storage reference.
+     */
+    function _checkRoundRevealable(BaseRound storage base) internal view {
+        if (base.status != RoundStatus.LOCKED) {
+            revert Errors.RoundNotLocked();
+        }
+        if (block.timestamp < base.resultTime) {
+            revert Errors.TooEarlyForPriceSubmission();
+        }
+    }
+
+    /**
+     * @notice Checks if the round is in RESULTED status.
+     * @dev Reverts with custom errors if conditions are not met.
+     * @param base The round storage reference to check.
+     */
+    function _revertIfNotResulted(BaseRound storage base) internal view {
+        if (base.status != RoundStatus.RESULTED) {
+            revert Errors.NotResulted();
+        }
+    }
+
+    /**
+     * @dev Checks if the previous round has been settled or its settle time has passed.
+     *      Reverts with PreviousRoundNotFinished if the previous round is not finished.
+     */
+    function _checkLastRoundSettled(BaseRound storage base) internal view {
+        if (base.status != RoundStatus.SETTLED && block.timestamp <= base.settleTime) {
+            revert Errors.PreviousRoundNotSettled();
+        }
+    }
+
+    /**
+     * @notice Checks the validity of the price feed data.
+     * @dev Reverts if price is non-positive or too stale.
+     * @param price The price value from the feed.
+     * @param updatedAt The timestamp of the price update.
+     */
+    function _checkPriceFeed(int256 price, uint256 updatedAt) internal view {
+        if (price <= 0) {
+            revert Errors.InvalidPrice();
+        }
+        if (updatedAt < block.timestamp - 3600) {
+            revert Errors.StalePrice();
+        }
+    }
+
+    /**
+     * @notice Validates the bets array for placing bets.
+     * @dev Checks that:
+     *      - The length of the bets array is greater than zero and does not exceed the maximum allowed.
+     *      - Each bet in the array has a betCounts greater than zero.
+     *      - The sum of all betCounts does not exceed the maximum allowed bets per transaction.
+     *      - Reverts with a specific error if any check fails.
+     * @param bets The array of Bet structs to validate.
+     */
+    modifier validBets(Bet[] calldata bets) {
+        uint256 totalBetCounts = 0;
+        uint256 len = bets.length;
+        if (len == 0 || len > maxBetsPerRound) {
+            revert Errors.InvalidBetsLength(len, maxBetsPerRound);
+        }
+        for (uint256 i = 0; i < len; i++) {
+            if (bets[i].betCounts == 0) {
+                revert Errors.InvalidBetCount(i);
+            }
+            totalBetCounts += bets[i].betCounts;
+        }
+        if (totalBetCounts > maxBetsPerRound) {
+            revert Errors.TotalBetCountExceeds(totalBetCounts, maxBetsPerRound);
+        }
+        _;
+    }
+
+    modifier validReferrer(address _referrer) {
+        if (_referrer != address(0) && _referrer == msg.sender) {
+            revert Errors.CannotReferYourself();
+        }
+        _;
+    }
+
+    /**
+     * @notice Bind referrer for a user if not already bound, and return the effective referrer.
+     * @dev Only binds at the first bet, and only if referrer is not zero and not self.
+     * @param user The user address.
+     * @param referrer The referrer address provided in this call.
+     * @return fixedReferrer The effective referrer address for this user.
+     */
+    function _getAndBindReferrer(address user, address referrer) internal returns (address fixedReferrer) {
+        // Only bind if user hasn't bound a referrer, and referrer is valid and not self
+        if (userReferrers[user] == address(0) && referrer != address(0) && referrer != user) {
+            userReferrers[user] = referrer;
+            userStats[referrer].totalReferrals += 1;
+        }
+        // Always use the recorded referrer (could be zero address)
+        fixedReferrer = userReferrers[user];
+    }
+
+    /**
+     * @notice Update user's total betCounts and register as a bettor in the round if not already.
+     * @param roundId The current round ID.
+     * @param user The user's address.
+     * @param totalBetCounts The amount of bets to add to the user's total.
+     */
+    function _updateUserStatsAndRoundBettors(uint256 roundId, address user, uint256 totalBetCounts) internal {
+        userStats[user].totalBetCounts += totalBetCounts;
+        if (!isBettorInRound[roundId][user]) {
+            roundBettors[roundId].push(user);
+            isBettorInRound[roundId][user] = true;
+        }
+    }
+
+    // ---------------------- Abstract Round Logic ----------------------
     function _lockRound(uint256 roundId) internal virtual;
     function _revealAndSettle(uint256 roundId) internal virtual;
     function _startNewRound() internal virtual;
