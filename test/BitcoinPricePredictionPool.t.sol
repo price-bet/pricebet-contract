@@ -119,7 +119,6 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
             , // resultTime (unused)
             , // settleTime (unused)
             , // resultBtcPrice (unused)
-            , // digitSum (unused)
             uint256 totalBetCounts,
             , // winnerTotalCounts (unused)
             uint8 status,
@@ -151,7 +150,6 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
             , // resultTime
             , // settleTime
             , // resultBtcPrice
-            , // digitSum
             uint256 totalBetCounts,
             , // winnerTotalCounts
             , // status
@@ -187,7 +185,6 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
 
         (
             uint256 id,
-            ,
             ,
             ,
             ,
@@ -290,7 +287,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         vm.prank(user2);
         pool.placeBets(bets2, address(0));
 
-        (,,, uint256 resultTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
 
         vm.warp(resultTime + 1);
 
@@ -379,7 +376,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         vm.prank(user2);
         pool.placeBets(bets2, address(0));
 
-        (,,, uint256 resultTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
 
         vm.warp(resultTime + 1);
 
@@ -453,7 +450,6 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
             ,
             ,
             ,
-            ,
             bool isLastRound,
             // isClosestMode
         ) = pool.getRoundInfo(pool.currentRoundId());
@@ -517,7 +513,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
 
     function testAutomationCheckPerformedEvent() public {
         // Prepare: Lock round via keeper
-        (,, uint256 endBettingTime,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
         bytes memory performData = abi.encode(uint8(Action.LOCK), pool.currentRoundId());
 
@@ -530,7 +526,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
      * @notice Tests that performUpkeep reverts if roundId does not match currentRoundId.
      */
     function testPerformUpkeepInvalidRoundIdReverts() public {
-        (,, uint256 endBettingTime,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
         bytes memory performData = abi.encode(uint8(Action.LOCK), pool.currentRoundId() + 1);
         vm.expectRevert("Invalid roundId");
@@ -541,7 +537,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
      * @notice Tests that performUpkeep reverts on unknown action.
      */
     function testPerformUpkeepUnknownActionReverts() public {
-        (,, uint256 endBettingTime,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
         bytes memory performData = abi.encode(uint8(5), pool.currentRoundId());
         vm.expectRevert(Errors.UnknownAction.selector);
@@ -553,7 +549,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
      */
     function testCheckUpkeepReturnsCorrectAction() public {
         // 1. BETTING -> LOCK
-        (,, uint256 endBettingTime,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
         (bool needed, bytes memory data) = pool.checkUpkeep("");
         (uint8 actionType, uint256 roundId) = abi.decode(data, (uint8, uint256));
@@ -564,7 +560,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         // 2. LOCKED -> REVEAL_SETTLE
         bytes memory performData = abi.encode(uint8(Action.LOCK), pool.currentRoundId());
         pool.performUpkeep(performData);
-        (,,, uint256 resultTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(resultTime + 1);
         (needed, data) = pool.checkUpkeep("");
         (actionType, roundId) = abi.decode(data, (uint8, uint256));
@@ -587,7 +583,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
      */
     function testCannotRevealAndSettleTooEarly() public {
         // Get current round info
-        (,, uint256 endBettingTime,,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
 
         // Warp to just after betting ends, so we can lock the round
         vm.warp(endBettingTime + 1);
@@ -595,7 +591,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         pool.performUpkeep(performData);
 
         // After locking, get the updated round info to fetch the correct resultTime
-        (,,, uint256 resultTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         console.log("resultTime %s, block.timestamp %s", resultTime, block.timestamp);
         // Warp to just before the resultTime to ensure it's too early to reveal/settle
         bytes memory performData2 = abi.encode(uint8(CommonStorage.Action.REVEAL_SETTLE), pool.currentRoundId());
@@ -613,7 +609,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         pool.placeBets(bets, address(0));
 
         // 1. Move time to endBettingTime, should trigger LOCK
-        (,, uint256 endBettingTime, uint256 resultTime, uint256 settleTime,,,,,,,) =
+        (,, uint256 endBettingTime, uint256 resultTime, uint256 settleTime,,,,,,) =
             pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
 

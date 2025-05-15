@@ -20,7 +20,6 @@ interface IBitcoinOddEvenBettingPool is ICommon {
      * @return resultTime The timestamp when result is submitted.
      * @return settleTime The timestamp when settlement is allowed.
      * @return resultBtcPrice The Bitcoin price at result time.
-     * @return digitSum The digit sum of the Bitcoin price.
      * @return totalBetCounts The total bet counts in this round.
      * @return winnerTotalCounts The total winner bet counts in this round.
      * @return status The current status of the round.
@@ -38,7 +37,6 @@ interface IBitcoinOddEvenBettingPool is ICommon {
             uint256 resultTime,
             uint256 settleTime,
             uint256 resultBtcPrice,
-            uint256 digitSum,
             uint256 totalBetCounts,
             uint256 winnerTotalCounts,
             uint8 status,
@@ -57,7 +55,6 @@ interface IBitcoinOddEvenBettingPool is ICommon {
             uint256 resultTime,
             uint256 settleTime,
             uint256 resultBtcPrice,
-            uint256 digitSum,
             uint256 totalBetCounts,
             uint256 winnerTotalCounts,
             uint8 status,

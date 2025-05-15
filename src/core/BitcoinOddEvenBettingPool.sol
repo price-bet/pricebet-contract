@@ -236,7 +236,6 @@ contract BitcoinOddEvenBettingPool is
         round.base.status = RoundStatus.RESULTED;
         round.result = result;
         round.base.resultBtcPrice = _bitcoinPrice;
-        round.base.digitSum = digitSum;
         round.base.resultTime = block.timestamp;
 
         // Calculate winning totals
@@ -246,7 +245,7 @@ contract BitcoinOddEvenBettingPool is
             round.base.winnerTotalCounts = round.evenTotalCounts;
         }
 
-        emit ResultSubmitted(_roundId, result, _bitcoinPrice, digitSum);
+        emit ResultSubmitted(_roundId, result, _bitcoinPrice);
 
         // auto settle after receive the price.
         _settleRound(_roundId);
@@ -456,21 +455,7 @@ contract BitcoinOddEvenBettingPool is
     function getRoundInfo(uint256 roundId)
         external
         view
-        returns (
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint8,
-            uint256,
-            uint256,
-            uint8
-        )
+        returns (uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint8, uint256, uint256, uint8)
     {
         return _getRoundInfo(roundId);
     }
@@ -478,21 +463,7 @@ contract BitcoinOddEvenBettingPool is
     function getCurrentRoundInfo()
         external
         view
-        returns (
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint256,
-            uint8,
-            uint256,
-            uint256,
-            uint8
-        )
+        returns (uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint8, uint256, uint256, uint8)
     {
         return _getRoundInfo(currentRoundId);
     }
@@ -507,7 +478,6 @@ contract BitcoinOddEvenBettingPool is
             uint256 resultTime,
             uint256 settleTime,
             uint256 resultBtcPrice,
-            uint256 digitSum,
             uint256 totalBetCounts,
             uint256 winnerTotalCounts,
             uint8 status,
@@ -525,7 +495,6 @@ contract BitcoinOddEvenBettingPool is
             base.resultTime,
             base.settleTime,
             base.resultBtcPrice,
-            base.digitSum,
             base.totalBetCounts,
             base.winnerTotalCounts,
             uint8(base.status),

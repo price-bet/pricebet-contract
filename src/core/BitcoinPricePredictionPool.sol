@@ -175,7 +175,6 @@ contract BitcoinPricePredictionPool is
                 resultTime: resultTime,
                 settleTime: settleTime,
                 resultBtcPrice: 0,
-                digitSum: 2,
                 totalBetCounts: 0,
                 winnerTotalCounts: 0,
                 status: RoundStatus.BETTING
@@ -531,7 +530,7 @@ contract BitcoinPricePredictionPool is
     function getRoundInfo(uint256 roundId)
         external
         view
-        returns (uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint8, bool, bool)
+        returns (uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint8, bool, bool)
     {
         return _getRoundInfo(roundId);
     }
@@ -539,7 +538,7 @@ contract BitcoinPricePredictionPool is
     function getCurrentRoundInfo()
         external
         view
-        returns (uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint8, bool, bool)
+        returns (uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint8, bool, bool)
     {
         return _getRoundInfo(currentRoundId);
     }
@@ -554,7 +553,6 @@ contract BitcoinPricePredictionPool is
             uint256 resultTime,
             uint256 settleTime,
             uint256 resultBtcPrice,
-            uint256 digitSum,
             uint256 totalBetCounts,
             uint256 winnerTotalCounts,
             uint8 status,
@@ -571,7 +569,6 @@ contract BitcoinPricePredictionPool is
             base.resultTime,
             base.settleTime,
             base.resultBtcPrice,
-            base.digitSum,
             base.totalBetCounts,
             base.winnerTotalCounts,
             uint8(base.status),

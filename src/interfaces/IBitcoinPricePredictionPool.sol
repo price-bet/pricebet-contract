@@ -20,7 +20,6 @@ interface IBitcoinPricePredictionPool is ICommon {
      * @return resultTime The time when the result is determined
      * @return settleTime The time when the round is settled
      * @return resultBtcPrice The BTC price result for the round
-     * @return digitSum The sum of the digits (custom logic)
      * @return totalBetCounts Total number of bets in the round
      * @return winnerTotalCounts Total number of winners in the round
      * @return status The status of the round (uint8)
@@ -37,7 +36,6 @@ interface IBitcoinPricePredictionPool is ICommon {
             uint256 resultTime,
             uint256 settleTime,
             uint256 resultBtcPrice,
-            uint256 digitSum,
             uint256 totalBetCounts,
             uint256 winnerTotalCounts,
             uint8 status,
@@ -55,7 +53,6 @@ interface IBitcoinPricePredictionPool is ICommon {
             uint256 resultTime,
             uint256 settleTime,
             uint256 resultBtcPrice,
-            uint256 digitSum,
             uint256 totalBetCounts,
             uint256 winnerTotalCounts,
             uint8 status,

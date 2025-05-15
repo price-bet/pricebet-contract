@@ -39,7 +39,7 @@ contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
         uint256 indexed roundId, address indexed user, BetType betType, uint256 betCounts, address referrer
     );
     event RoundLocked(uint256 indexed roundId, uint256 endBettingTime);
-    event ResultSubmitted(uint256 indexed roundId, BetType result, uint256 bitcoinPrice, uint256 digitSum);
+    event ResultSubmitted(uint256 indexed roundId, BetType result, uint256 bitcoinPrice);
     event RoundSettled(uint256 indexed roundId, uint256 poolTotal, uint256 platformFees);
     event RoundDurationUpdated(uint256 oldDuration, uint256 newDuration);
 }

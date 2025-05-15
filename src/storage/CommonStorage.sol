@@ -34,7 +34,6 @@ contract CommonStorage {
         uint256 resultTime;
         uint256 settleTime;
         uint256 resultBtcPrice;
-        uint256 digitSum;
         uint256 totalBetCounts;
         uint256 winnerTotalCounts;
         RoundStatus status;
@@ -78,7 +77,6 @@ contract CommonStorage {
     // Constants
     uint256 public constant SECONDS_PER_DAY = 86400;
     uint256 public constant MAX_DURATION_DAYS = 200;
-
     // Vault and token references
     IVault public vault;
 
