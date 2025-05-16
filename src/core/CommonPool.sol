@@ -119,20 +119,6 @@ abstract contract CommonPool is
     // ---------------------- User Query Functions ----------------------
 
     /**
-     * @notice Get all bets of a user in a round.
-     * @param _roundId Round ID.
-     * @param _user User address.
-     * @return betsArray Array of user's bets.
-     */
-    function getUserBets(uint256 _roundId, address _user)
-        external
-        view
-        returns (CommonStorage.Bet[] memory betsArray)
-    {
-        return userBets[_roundId][_user];
-    }
-
-    /**
      * @notice Get comprehensive statistics for a user.
      * @param user User address.
      */
@@ -229,6 +215,34 @@ abstract contract CommonPool is
      */
     function getRoundBettorCount(uint256 _roundId) external view returns (uint256) {
         return roundBettors[_roundId].length;
+    }
+
+    /**
+     * @notice Returns all bettors' addresses for a specific round.
+     * @param roundId The round ID to query.
+     * @return Array of addresses of all bettors in the round.
+     */
+    function getRoundBettors(uint256 roundId) external view returns (address[] memory) {
+        return roundBettors[roundId];
+    }
+
+    /**
+     * @notice Returns all bet values for a specific round.
+     * @param _roundId The round ID to query.
+     * @return Array of all bet values placed in the round.
+     */
+    function getRoundBetValueList(uint256 _roundId) external view returns (uint256[] memory) {
+        return roundbetValueList[_roundId];
+    }
+
+    /**
+     * @notice Returns all Bet structs for a specific user in a specific round.
+     * @param _roundId The round ID to query.
+     * @param user The address of the user.
+     * @return Array of Bet structs for the user in the round.
+     */
+    function getUserBets(uint256 _roundId, address user) external view returns (CommonStorage.Bet[] memory) {
+        return userBets[_roundId][user];
     }
 
     /**

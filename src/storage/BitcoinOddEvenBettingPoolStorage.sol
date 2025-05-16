@@ -50,7 +50,6 @@ contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
      * @param referrer The referrer address (if any).
      * @param betTime The timestamp of the bet.
      */
-
     event BetPlaced(
         uint256 indexed roundId,
         address indexed user,

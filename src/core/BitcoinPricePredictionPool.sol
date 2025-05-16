@@ -16,7 +16,6 @@ import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/Pau
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import {AutomationCompatibleInterface} from "@chainlink/contracts/src/v0.8/automation/AutomationCompatible.sol";
 
-
 /**
  * @title BitcoinPricePredictionPool
  * @notice Bitcoin price prediction pool with Chainlink integration for automation and price feeds
@@ -65,7 +64,6 @@ contract BitcoinPricePredictionPool is
         __Pausable_init();
         __ReentrancyGuard_init();
         __CommonPool_init(_usdtToken, _vault, _minBetAmount, 500, _btcPriceFeed);
-
 
         WINNER_PERCENTAGE = 7000;
         emit PoolInitialized(launchTimestamp);
@@ -329,7 +327,6 @@ contract BitcoinPricePredictionPool is
                         closestDiff = diff;
                         closestPredictedPrice = betPrice;
                     }
-
                 }
             }
         }
@@ -354,7 +351,6 @@ contract BitcoinPricePredictionPool is
      * @param _roundId The ID of the round to settle.
      */
     function _settleRound(uint256 _roundId) internal {
-
         Round storage round = rounds[_roundId];
         _revertIfNotResulted(round.base);
         // If no bets, only update status and handle last round logic
@@ -408,7 +404,6 @@ contract BitcoinPricePredictionPool is
             // If winner has a referrer and made a winning bet, record the referrer
             if (userBetCounts[_roundId][winner][round.base.resultBtcPrice] > 0) {
                 referrer = userReferrers[winner];
-
             }
             winnerReferrers[i] = referrer;
         }
@@ -450,7 +445,6 @@ contract BitcoinPricePredictionPool is
                     uint256 count = userBetCounts[_roundId][bettor][price];
                     if (count > 0) {
                         sum += count * minBetAmount;
-
                     }
                 }
                 if (sum > 0) {
@@ -507,7 +501,6 @@ contract BitcoinPricePredictionPool is
                     lossTotal += userBetCounts[_roundId][bettor][price];
                 }
                 userStats[bettor].totalLosses += lossTotal;
-
             }
         }
 
@@ -540,7 +533,6 @@ contract BitcoinPricePredictionPool is
      * @param roundId The round ID to mark as last.
      */
     function setLastRound(uint256 roundId) external onlyOwner whenNotPaused {
-
         rounds[roundId].isLastRound = true;
     }
 
@@ -643,7 +635,6 @@ contract BitcoinPricePredictionPool is
         winnerReferralReward = (totalPool * WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
 
         return (currentRoundId, totalPool, winnerRewardTotal, winnerReferralReward, uint8(round.base.status));
-
     }
 
     /**

@@ -116,7 +116,6 @@ contract CommonStorage {
     /// @notice Timestamp of pool launch.
     uint256 public launchTimestamp;
 
-
     /// @notice Maximum bets per transaction/round (anti-DoS).
     uint256 public maxBetsPerRound;
 
@@ -153,7 +152,6 @@ contract CommonStorage {
 
     /// @notice roundId => (user => hasBet).
     mapping(uint256 => mapping(address => bool)) public isBettorInRound;
-
 
     /// @notice roundId => array of all bet values in that round.
     mapping(uint256 => uint256[]) public roundbetValueList;
