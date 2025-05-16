@@ -241,10 +241,13 @@ contract CommonStorage {
     /**
      * @notice Emitted when a round result is set.
      * @param roundId The round ID.
-     * @param resultPrice Final BTC price.
+     * @param originBtcPrice Origin BTC price.
+     * @param resultBtcPrice Final BTC price.
      * @param winnerTotalCounts Number of winning bets.
      */
-    event RoundResulted(uint256 indexed roundId, uint256 resultPrice, uint256 winnerTotalCounts);
+    event RoundResulted(
+        uint256 indexed roundId, uint256 originBtcPrice, uint256 resultBtcPrice, uint256 winnerTotalCounts
+    );
 
     /**
      * @notice Emitted when price update is triggered.

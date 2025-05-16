@@ -84,4 +84,11 @@ interface IBitcoinPricePredictionPool is ICommon {
             uint256 winnerReferralReward,
             uint8 status
         );
+    /**
+     * @notice Shifts the BTC price right by (decimals - 2) digits and rounds based on the next digit, keeping only 2 decimals.
+     * @dev The precision is automatically obtained from btcPriceFeed.decimals(). For example, if decimals is 8 and price is 1234567890, the result will be 1235 (representing 12.35).
+     * @param _originBtcprice The original BTC price with btcPriceFeed.decimals() precision.
+     * @return resultBtcPrice The BTC price rounded to 2 decimals (as integer, e.g. 12.35 => 1235).
+     */
+    function getResultBtcPrice(uint256 _originBtcprice) external view returns (uint256 resultBtcPrice);
 }

@@ -211,8 +211,7 @@ contract BitcoinOddEvenBettingPool is
         (, int256 price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
         _checkPriceFeed(price, updatedAt);
         // NOTE: answeredInRound check is not strictly necessary for most price feeds
-        // Convert price to contract format (multiplied by 100)
-        uint256 formattedPrice = uint256(price) * 100;
+        uint256 formattedPrice = uint256(price);
         _processRoundResult(_roundId, formattedPrice, true);
     }
 
@@ -243,7 +242,7 @@ contract BitcoinOddEvenBettingPool is
 
         // Emit events
         if (isChainlink) {
-            emit RoundResulted(_roundId, btcPrice, round.base.winnerTotalCounts);
+            emit RoundResulted(_roundId, btcPrice, btcPrice, round.base.winnerTotalCounts);
             emit PriceUpdateTriggered(_roundId, block.timestamp);
         } else {
             emit ResultSubmitted(_roundId, result, btcPrice);
