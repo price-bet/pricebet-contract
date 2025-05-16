@@ -69,6 +69,9 @@ contract DeployBothScript is BaseDeployScript {
         usdtAddress = deployOrGetUSDT();
         console.log("USDT Address:", usdtAddress);
 
+        btcPriceFeed = deployOrGetBTCPriceFeed();
+        console.log("btcPriceFeed Address:", btcPriceFeed);
+
         // --- Deploy Vault and Pool for Bitcoin Price Prediction ---
         Vault vPrediction = new Vault();
         predictionVault = address(vPrediction);
@@ -79,7 +82,7 @@ contract DeployBothScript is BaseDeployScript {
         console.log("BitcoinPricePredictionPool deployed at:", pricePredictionPool);
 
         // Initialize Prediction Vault and Pool
-        prediction.initialize(owner, predictionVault, usdtAddress, minBetAmountPrice);
+        prediction.initialize(owner, predictionVault, usdtAddress, minBetAmountPrice, btcPriceFeed);
         vPrediction.initialize(usdtAddress, pricePredictionPool);
         console.log("PricePrediction Pool initialized with minBetAmount:", minBetAmountPrice);
 
@@ -93,7 +96,9 @@ contract DeployBothScript is BaseDeployScript {
         console.log("BitcoinOddEvenBettingPool deployed at:", oddEvenPool);
 
         // Initialize Odd-Even Vault and Pool
-        oePool.initialize(owner, usdtAddress, oddEvenVault, feePercentage, referralBetPercentage, minBetAmountOddEven);
+        oePool.initialize(
+            owner, usdtAddress, oddEvenVault, feePercentage, referralBetPercentage, minBetAmountOddEven, btcPriceFeed
+        );
         vOddEven.initialize(usdtAddress, oddEvenPool);
         console.log("OddEven Pool initialized with minBetAmount:", minBetAmountOddEven);
 
@@ -112,6 +117,9 @@ contract DeployBothScript is BaseDeployScript {
                 '",\n',
                 '    "usdt": "',
                 vm.toString(usdtAddress),
+                '",\n',
+                '    "btcPriceFeed": "',
+                vm.toString(btcPriceFeed),
                 '",\n',
                 '    "currentInitialPoolAmount": ',
                 vm.toString(currentInitialPoolAmount),
@@ -150,6 +158,7 @@ contract DeployBothScript is BaseDeployScript {
         // --- Output deployment summary and next steps ---
         console.log("------------------------");
         console.log("Deployment Successful!");
+        console.log("btcPriceFeed:", btcPriceFeed);
         console.log("PricePrediction Vault:", predictionVault);
         console.log("PricePrediction Pool:", pricePredictionPool);
         console.log("OddEven Vault:", oddEvenVault);

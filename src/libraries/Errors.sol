@@ -28,4 +28,35 @@ library Errors {
 
     /// @dev Vault: withdrawal amount is larger than the total amount
     error VaultTvlLimitExceeded();
+    /// @notice Error for invalid round status
+    error RoundNotLocked();
+    /// @notice Error for submitting result too early
+    error TooEarlyForPriceSubmission();
+    /// @notice Error for invalid price feed value
+    error InvalidPrice();
+    /// @notice Error for stale price feed data
+    /// @notice Error for invalid round status
+    error NotResulted();
+    /// @notice Error for no bets to settle
+    error NoBets();
+    error PreviousRoundNotSettled();
+    error StalePrice();
+    error InvalidPriceFeed();
+    error PriceUpdateTooFrequent();
+    error InvalidTimeSettings();
+    error InvalidRoundStatus();
+    error RoundNotActive();
+    error NotAuthorized();
+    error InvalidAmount();
+    error TransferFailed();
+    error UnknownAction();
+    error TooEarlyToLock();
+    // Custom errors for gas efficiency
+    error BettingNotStarted();
+    error BettingPeriodEnded();
+    error RoundNotInBettingStatus();
+    error InvalidBetsLength(uint256 betsLength, uint256 maxBetsPerRound);
+    error CannotReferYourself();
+    error InvalidBetCount(uint256 index);
+    error TotalBetCountExceeds(uint256 total, uint256 max);
 }

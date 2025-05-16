@@ -16,11 +16,32 @@ interface ICommon {
 
     /**
      * @dev Get all bets placed by a user in a specific round.
-     * @param roundId The round identifier.
+     * @param _roundId The round identifier.
      * @param user The address of the user.
      * @return Array of Bet structs for the user in the round.
      */
-    function getUserBets(uint256 roundId, address user) external view returns (CommonStorage.Bet[] memory);
+    function getUserBets(uint256 _roundId, address user) external view returns (CommonStorage.Bet[] memory);
+
+    /**
+     * @notice Get the number of bettors for a specific round.
+     * @param _roundId Round ID.
+     * @return Number of bettors.
+     */
+    function getRoundBettorCount(uint256 _roundId) external view returns (uint256);
+
+    /**
+     * @notice Returns all bettors' addresses for a specific round.
+     * @param _roundId The round ID to query.
+     * @return Array of addresses of all bettors in the round.
+     */
+    function getRoundBettors(uint256 _roundId) external view returns (address[] memory);
+
+    /**
+     * @notice Returns all bet values for a specific round.
+     * @param roundId The round ID to query.
+     * @return Array of all bet values placed in the round.
+     */
+    function getRoundBetValueList(uint256 roundId) external view returns (uint256[] memory);
 
     /// @notice Claim the accumulated platform fee (owner only).
     /// @param to Address to receive the platform fee.
@@ -66,6 +87,8 @@ interface ICommon {
             uint256 totalReferralRewards
         );
 
+    function getBaseRound(uint256 roundId) external view returns (CommonStorage.BaseRound memory base);
+
     /**
      * @dev Get the user's win rate (×10000, e.g., 5000 = 50%).
      * @param user The address of the user.
@@ -90,4 +113,9 @@ interface ICommon {
     /// @notice Set the minimum bet amount (owner only).
     /// @param minBetAmount New minimum bet amount.
     function setMinBetAmount(uint256 minBetAmount) external;
+
+    function submitRoundResult(uint256 _roundId, uint256 _resultPrice) external;
+
+    /// @notice start new round on the base of last round.
+    function startNewRound() external;
 }

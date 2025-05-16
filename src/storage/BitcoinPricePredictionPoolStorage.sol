@@ -9,18 +9,9 @@ import {IVault} from "../interfaces/IVault.sol";
 abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
     /// @notice Information about each prediction round.
     struct Round {
-        uint256 id; // Round ID
-        uint256 startTime; // Start timestamp
-        uint256 endBettingTime; // End of betting period
-        uint256 resultTime; // Timestamp when result can be set
-        uint256 settleTime; // Timestamp when settlement can occur
-        uint256 totalBetCounts; // Total number of bets (not unique users)
-        uint256 resultPrice; // Result price (multiplied by 100, e.g. 8797656 means 87976.56)
-        bool hasWinner; // Whether there is a winner in this round
-        uint256 winnerCount; // Number of winners
-        RoundStatus status; // Current status of the round
-        bool isLastRound; // Whether this is the final round (close to 200 days)
-        bool isClosestMode; // Whether closest prediction mode is active
+        BaseRound base;
+        bool isLastRound;
+        bool isClosestMode;
     }
 
     /// @notice Current pool amount (rollover pool for the next round)
@@ -28,9 +19,6 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
 
     /// @notice Mapping from round ID to round information.
     mapping(uint256 => Round) public rounds;
-
-    /// @notice Mapping from round ID and predicted price to user addresses.
-    mapping(uint256 => mapping(uint256 => address[])) public priceToUsers;
 
     /// @notice Mapping from round ID to closest price difference (for closest mode).
     mapping(uint256 => uint256) public closestPriceDiff;
@@ -43,14 +31,15 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
     /// @notice Emitted when the pool is initialized.
     event PoolInitialized(uint256 timestamp);
 
-    /// @notice Emitted when a new round starts.
-    event RoundStarted(uint256 indexed roundId, uint256 startTime, uint256 endBettingTime, uint256 resultTime);
-
     /// @notice Emitted when a user places a bet.
-    event BetPlaced(uint256 indexed roundId, address indexed user, uint256 amount, uint256 betValue, address referrer);
-
-    /// @notice Emitted when a round result is set.
-    event RoundResulted(uint256 indexed roundId, uint256 resultPrice, bool hasWinner, uint256 winnerCount);
+    event BetPlaced(
+        uint256 indexed roundId,
+        address indexed user,
+        uint256 betCounts,
+        uint256 betValue,
+        address referrer,
+        uint256 betTime
+    );
 
     /// @notice Emitted when a reward is booked for a user.
     event RewardBooked(uint256 indexed roundId, address indexed user, uint256 amount, string rewardType);

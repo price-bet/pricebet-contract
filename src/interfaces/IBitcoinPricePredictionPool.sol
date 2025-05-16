@@ -11,16 +11,22 @@ interface IBitcoinPricePredictionPool is ICommon {
     /// @param amount Amount to add to the pool.
     function replenishPool(uint256 amount) external;
 
-    /// @notice Get information of the current round.
-    /// @return id Round ID
-    /// @return startTime Round start time
-    /// @return endBettingTime End of betting period
-    /// @return resultTime Time when result will be announced
-    /// @return totalBetCounts Number of bets in this round
-    /// @return status Current round status
-    /// @return isLastRound Whether this is the last round
-    /// @return isClosestMode Whether closest prediction mode is active
-    function getCurrentRound()
+    /**
+     * @notice Get all information of a specific round
+     * @param roundId The ID of the round to query
+     * @return id The round ID
+     * @return startTime The start time of the round
+     * @return endBettingTime The time when betting ends
+     * @return resultTime The time when the result is determined
+     * @return settleTime The time when the round is settled
+     * @return resultBtcPrice The BTC price result for the round
+     * @return totalBetCounts Total number of bets in the round
+     * @return winnerTotalCounts Total number of winners in the round
+     * @return status The status of the round (uint8)
+     * @return isLastRound Whether this is the last round
+     * @return isClosestMode Whether this round is in "closest mode"
+     */
+    function getRoundInfo(uint256 roundId)
         external
         view
         returns (
@@ -28,7 +34,27 @@ interface IBitcoinPricePredictionPool is ICommon {
             uint256 startTime,
             uint256 endBettingTime,
             uint256 resultTime,
+            uint256 settleTime,
+            uint256 resultBtcPrice,
             uint256 totalBetCounts,
+            uint256 winnerTotalCounts,
+            uint8 status,
+            bool isLastRound,
+            bool isClosestMode
+        );
+
+    function getCurrentRoundInfo()
+        external
+        view
+        returns (
+            uint256 id,
+            uint256 startTime,
+            uint256 endBettingTime,
+            uint256 resultTime,
+            uint256 settleTime,
+            uint256 resultBtcPrice,
+            uint256 totalBetCounts,
+            uint256 winnerTotalCounts,
             uint8 status,
             bool isLastRound,
             bool isClosestMode

@@ -73,7 +73,8 @@ contract DeployPricePredictionPoolScript is BaseDeployScript {
         vm.makePersistent(address(pool));
 
         // Initialize Pool contract
-        pool.initialize(owner, vaultAddress, usdtAddress, minBetAmount);
+        address _btcPriceFeed = 0x1b44F3514812d835EB1BDB0acB33d3fA3351Ee43;
+        pool.initialize(owner, vaultAddress, usdtAddress, minBetAmount, _btcPriceFeed);
 
         // Initialize Vault contract
         if (Vault(vaultAddress).poolManager() == address(0)) {

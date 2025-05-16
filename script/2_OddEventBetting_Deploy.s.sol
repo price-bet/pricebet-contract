@@ -31,7 +31,6 @@ contract DeployOddEvenPoolScript is BaseDeployScript {
 
         // Read or set default values for pool-specific parameters
         minBetAmount = vm.envOr("MIN_BET_AMOUNT", uint256(5 * 1e6)); // Default: 1 USDT
-        feePercentage = vm.envOr("FEE_PERCENTAGE", uint256(500)); // Default: 5.00%
         referralBetPercentage = vm.envOr("REFERRAL_PERCENTAGE", uint256(500)); // Default: 5.00%
         // Read Vault address from environment if provided
         vaultAddress = vm.envOr("VAULT_ADDRESS", address(0));
@@ -84,7 +83,8 @@ contract DeployOddEvenPoolScript is BaseDeployScript {
         // Deploy or get USDT contract
         usdtAddress = deployOrGetUSDT();
         console.log("USDT Address:", usdtAddress);
-
+        btcPriceFeed = deployOrGetBTCPriceFeed();
+        console.log("btcPriceFeed Address:", btcPriceFeed);
         // Deploy or get Vault contract
         address vault = deployVault();
         // Deploy the BitcoinOddEvenBettingPool contract
@@ -93,7 +93,7 @@ contract DeployOddEvenPoolScript is BaseDeployScript {
         console.log("BitcoinOddEvenBettingPool deployed at:", poolAddress);
 
         // Initialize the pool contract with the required parameters
-        pool.initialize(owner, usdtAddress, vault, feePercentage, referralBetPercentage, minBetAmount);
+        pool.initialize(owner, usdtAddress, vault, feePercentage, referralBetPercentage, minBetAmount, btcPriceFeed);
         console.log("Pool initialized with fee:", feePercentage, "basis points");
         console.log("Pool initialized with referral reward:", referralBetPercentage, "basis points");
 

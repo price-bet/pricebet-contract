@@ -3,6 +3,7 @@ pragma solidity ^0.8.19;
 
 import "forge-std/Script.sol";
 import "../test/mocks/MockUSDT.sol";
+import "../test/mocks/MockOracle.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /**
@@ -16,7 +17,7 @@ abstract contract BaseDeployScript is Script {
     uint256 public deployerPrivateKey;
     address public deployer;
     address public owner;
-
+    address public btcPriceFeed;
     address public usdtAddress;
 
     /**
@@ -32,6 +33,7 @@ abstract contract BaseDeployScript is Script {
         string memory pkVar = string.concat(prefix, "_PRIVATE_KEY");
         string memory ownerPkVar = string.concat(prefix, "_OWNER_PRIVATE_KEY");
         string memory usdtVar = string.concat(prefix, "_USDT_ADDRESS");
+        string memory btcFeedVar = string.concat(prefix, "_BTC_PRICE_FEED_ADDRESS");
         // Read RPC endpoint and create/select fork for testing
         clientChainRPC = vm.envString(rpcVar);
         clientChain = vm.createSelectFork(clientChainRPC);
@@ -61,11 +63,29 @@ abstract contract BaseDeployScript is Script {
                 usdtAddress = address(0);
             }
         }
+
+        btcPriceFeed = vm.envOr(btcFeedVar, address(0));
+        if (btcPriceFeed != address(0)) {
+            console.log("Using predefined BTC Price Feed address:", btcPriceFeed);
+            // Verify if the address has code
+            uint256 codeSize;
+            address feedLocalAddress = btcPriceFeed;
+            assembly {
+                codeSize := extcodesize(feedLocalAddress)
+            }
+            console.log("BTC Price Feed address code size:", codeSize);
+            if (codeSize == 0) {
+                console.log("WARNING: Provided BTC Price Feed address has no code!");
+                // Reset to deploy a new one
+                btcPriceFeed = address(0);
+            }
+        }
     }
 
     /**
-     * @notice Deploys or retrieves the USDT contract
-     * @dev Should be called from the run() function to avoid duplicate deployments
+     * @notice Deploys or retrieves the USDT contract.
+     * @dev Should be called from the run() function to avoid duplicate deployments.
+     * @return The address of the USDT contract (either existing or newly deployed).
      */
     function deployOrGetUSDT() internal returns (address) {
         if (usdtAddress == address(0)) {
@@ -110,6 +130,48 @@ abstract contract BaseDeployScript is Script {
             }
         }
         return usdtAddress;
+    }
+    /**
+     * @notice Deploys or retrieves the BTC price feed contract.
+     * @dev If btcPriceFeed is not set, deploys a MockOracle and sets btcPriceFeed to its address.
+     * @return The address of the BTC price feed (either existing or newly deployed).
+     */
+
+    function deployOrGetBTCPriceFeed() internal returns (address) {
+        if (btcPriceFeed == address(0)) {
+            console.log("No valid BTC_PRICE_FEED_ADDRESS provided. Deploying MockOracle for testing...");
+            // Deploy MockOracle, initial value can be set as needed (e.g., 60_000 * 1e8 for BTC/USD 60000.00)
+            MockOracle mockOracle = new MockOracle();
+            btcPriceFeed = address(mockOracle);
+            console.log("MockOracle successfully deployed at:", btcPriceFeed);
+            // Verify contract code exists
+            uint256 codeSize;
+            address feedLocalAddress = btcPriceFeed;
+            assembly {
+                codeSize := extcodesize(feedLocalAddress)
+            }
+            console.log("Deployed BTC Price Feed code size:", codeSize);
+            require(codeSize > 0, "Deployed BTC Price Feed has no code");
+            // Make the contract persistent
+            vm.makePersistent(btcPriceFeed);
+            // Optionally, show latest answer for verification
+            try mockOracle.answer() returns (int256 answer) {
+                console.log("MockOracle initial price:", answer);
+            } catch {
+                console.log("Failed to read initial price from MockOracle.");
+            }
+        } else {
+            console.log("Using existing BTC Price Feed at:", btcPriceFeed);
+            vm.makePersistent(btcPriceFeed);
+            // Optionally, verify the contract
+            try MockOracle(btcPriceFeed).answer() returns (int256 answer) {
+                console.log("BTC Price Feed contract verified. Current price:", answer);
+            } catch {
+                console.log("Failed to verify BTC Price Feed - address might not be a valid oracle");
+                revert("Invalid BTC Price Feed address");
+            }
+        }
+        return btcPriceFeed;
     }
     /**
      * @dev Converts a string to uppercase (ASCII only).

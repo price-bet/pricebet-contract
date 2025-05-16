@@ -41,4 +41,6 @@ interface IVault {
      * @return Token balance.
      */
     function getBalance(address token) external view returns (uint256);
+
+    function getWithdrawableBalance(address user) external view returns (uint256);
 }

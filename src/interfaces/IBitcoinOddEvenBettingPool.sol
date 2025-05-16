@@ -12,19 +12,19 @@ import {CommonStorage} from "../storage/CommonStorage.sol";
  */
 interface IBitcoinOddEvenBettingPool is ICommon {
     /**
-     * @dev Get detailed information for a specific round.
-     * @param roundId The round identifier.
-     * @return id Round id.
-     * @return startTime Round start timestamp.
-     * @return endBettingTime Betting lock timestamp.
-     * @return resultTime Result reveal timestamp.
-     * @return settleTime Settlement timestamp.
-     * @return status Current round status.
+     * @notice Returns detailed information about a round.
+     * @param roundId The round ID.
+     * @return id The round ID.
+     * @return startTime The round's start timestamp.
+     * @return endBettingTime The timestamp when betting locks.
+     * @return resultTime The timestamp when result is submitted.
+     * @return settleTime The timestamp when settlement is allowed.
+     * @return resultBtcPrice The Bitcoin price at result time.
+     * @return totalBetCounts The total bet counts in this round.
+     * @return winnerTotalCounts The total winner bet counts in this round.
+     * @return status The current status of the round.
      * @return oddTotalCounts Total amount bet on odd.
-     * @return evenTotalCounts Total amount bet on even.
-     * @return result The result (odd/even).
-     * @return bitcoinPrice Bitcoin price at result time.
-     * @return digitSum Digit sum of the price.
+     * @return result The result of the round (0 = EVEN, 1 = ODD).
      */
     function getRoundInfo(uint256 roundId)
         external
@@ -35,25 +35,15 @@ interface IBitcoinOddEvenBettingPool is ICommon {
             uint256 endBettingTime,
             uint256 resultTime,
             uint256 settleTime,
+            uint256 resultBtcPrice,
+            uint256 totalBetCounts,
+            uint256 winnerTotalCounts,
             uint8 status,
             uint256 oddTotalCounts,
-            uint256 evenTotalCounts,
-            uint256 result,
-            uint256 bitcoinPrice,
-            uint256 digitSum
+            uint8 result
         );
 
-    /**
-     * @dev Get info for the current round.
-     * @return id Round id.
-     * @return startTime Round start timestamp.
-     * @return endBettingTime Betting lock timestamp.
-     * @return resultTime Result reveal timestamp.
-     * @return status Current round status.
-     * @return oddTotalCounts Total amount bet on odd.
-     * @return evenTotalCounts Total amount bet on even.
-     */
-    function getCurrentRound()
+    function getCurrentRoundInfo()
         external
         view
         returns (
@@ -61,9 +51,13 @@ interface IBitcoinOddEvenBettingPool is ICommon {
             uint256 startTime,
             uint256 endBettingTime,
             uint256 resultTime,
+            uint256 settleTime,
+            uint256 resultBtcPrice,
+            uint256 totalBetCounts,
+            uint256 winnerTotalCounts,
             uint8 status,
             uint256 oddTotalCounts,
-            uint256 evenTotalCounts
+            uint8 result
         );
 
     /**
