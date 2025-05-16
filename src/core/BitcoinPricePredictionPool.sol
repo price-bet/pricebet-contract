@@ -191,7 +191,7 @@ contract BitcoinPricePredictionPool is
         address fixedReferrer = _getAndBindReferrer(msg.sender, _referrer);
 
         // Storage pointers for efficient access
-        mapping(uint256 => uint256) storage userBetCountMap = userBetCounts[currentRoundId][msg.sender];
+        mapping(uint256 => uint256) storage userBetCountsMap = userBetCounts[currentRoundId][msg.sender];
         mapping(uint256 => bool) storage betValueInRound = isBetValueInRound[currentRoundId];
         Bet[] storage userBetList = userBets[currentRoundId][msg.sender];
         uint256[] storage roundBetValueArr = roundbetValueList[currentRoundId];
@@ -203,7 +203,7 @@ contract BitcoinPricePredictionPool is
                 uint256 betValue = _bets[i].betValue;
                 uint256 betCounts = _bets[i].betCounts;
                 // Accumulate user bet counts per value
-                userBetCountMap[betValue] += betCounts;
+                userBetCountsMap[betValue] += betCounts;
                 // Store each individual bet
                 userBetList.push(Bet({betCounts: betCounts, betValue: betValue}));
 

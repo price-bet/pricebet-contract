@@ -25,13 +25,11 @@ contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
      * @dev Includes base round info, total odd/even bets, and the result.
      * @param base The base round struct from CommonStorage.
      * @param oddTotalCounts Total number of ODD bets in this round.
-     * @param evenTotalCounts Total number of EVEN bets in this round.
      * @param result The result of the round (EVEN/ODD).
      */
     struct Round {
         CommonStorage.BaseRound base;
         uint256 oddTotalCounts;
-        uint256 evenTotalCounts;
         BetType result;
     }
 

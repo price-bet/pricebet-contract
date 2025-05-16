@@ -24,7 +24,6 @@ interface IBitcoinOddEvenBettingPool is ICommon {
      * @return winnerTotalCounts The total winner bet counts in this round.
      * @return status The current status of the round.
      * @return oddTotalCounts Total amount bet on odd.
-     * @return evenTotalCounts Total amount bet on even.
      * @return result The result of the round (0 = EVEN, 1 = ODD).
      */
     function getRoundInfo(uint256 roundId)
@@ -41,7 +40,6 @@ interface IBitcoinOddEvenBettingPool is ICommon {
             uint256 winnerTotalCounts,
             uint8 status,
             uint256 oddTotalCounts,
-            uint256 evenTotalCounts,
             uint8 result
         );
 
@@ -59,7 +57,6 @@ interface IBitcoinOddEvenBettingPool is ICommon {
             uint256 winnerTotalCounts,
             uint8 status,
             uint256 oddTotalCounts,
-            uint256 evenTotalCounts,
             uint8 result
         );
 
