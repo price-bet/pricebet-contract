@@ -2,14 +2,11 @@
 pragma solidity ^0.8.20;
 
 import "forge-std/Test.sol";
-import {IVault} from "../interfaces/IVault.sol";
 import {IBitcoinPricePredictionPool} from "../interfaces/IBitcoinPricePredictionPool.sol";
 import {BitcoinPricePredictionPoolStorage} from "../storage/BitcoinPricePredictionPoolStorage.sol";
-import {CommonStorage} from "../storage/CommonStorage.sol";
 import {CommonPool} from "./CommonPool.sol";
 import {Errors} from "../libraries/Errors.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
@@ -228,28 +225,30 @@ contract BitcoinPricePredictionPool is
      * @notice Internal function to process round result: calculates total winning bets, handles closest prediction, emits events.
      * @dev Used by both manual result submission and Chainlink oracle result.
      * @param _roundId The round ID.
-     * @param _resultPrice The result price (multiplied by 100).
+     * @param _originBtcPrice The result price (Decimals).
      */
-    function _processRoundResult(uint256 _roundId, uint256 _resultPrice) internal {
-        Round storage round = rounds[_roundId];
-
-        uint256 winnerTotalCounts = 0;
+    function _processRoundResult(uint256 _roundId, uint256 _originBtcPrice) internal {
+        uint256 _resultBtcPrice = getResultBtcPrice(_originBtcPrice);
         // Get the list of all bettors for this round
+        uint256 winnerTotalCounts = 0;
         address[] storage bettors = roundBettors[_roundId];
         uint256 bettorsLength = bettors.length; // Cache length for gas saving
         // Use unchecked for gas optimization (safe if userBetCounts are reasonable)
         unchecked {
             for (uint256 i = 0; i < bettorsLength; ++i) {
-                winnerTotalCounts += userBetCounts[_roundId][bettors[i]][_resultPrice];
+                winnerTotalCounts += userBetCounts[_roundId][bettors[i]][_resultBtcPrice];
             }
         }
+
+        Round storage round = rounds[_roundId];
         round.base.winnerTotalCounts = winnerTotalCounts;
+        round.base.resultBtcPrice = _resultBtcPrice;
 
         if (round.isLastRound && round.isClosestMode) {
-            findClosestPrediction(_roundId, _resultPrice);
+            findClosestPrediction(_roundId, _resultBtcPrice);
         }
 
-        emit RoundResulted(_roundId, _resultPrice, winnerTotalCounts);
+        emit RoundResulted(_roundId, _originBtcPrice, _resultBtcPrice, winnerTotalCounts);
     }
     /**
      * @notice Submit the result of a round (only callable by owner).
@@ -261,17 +260,16 @@ contract BitcoinPricePredictionPool is
      * - If the round is the last round and in closest mode, invokes closest prediction logic.
      * - Emits a RoundResulted event and triggers round settlement and rewards distribution.
      * @param _roundId The ID of the round to submit the result for.
-     * @param _resultPrice The result price (integer, multiplied by 100 for precision).
+     * @param _originBtcPrice The origin price (integer, 8 decimals).
      */
 
-    function submitRoundResult(uint256 _roundId, uint256 _resultPrice) external onlyOwner whenNotPaused {
+    function submitRoundResult(uint256 _roundId, uint256 _originBtcPrice) external onlyOwner whenNotPaused {
         Round storage round = rounds[_roundId];
         _checkRoundRevealable(round.base);
 
-        round.base.resultBtcPrice = _resultPrice;
         round.base.resultTime = block.timestamp;
         round.base.status = RoundStatus.RESULTED;
-        _processRoundResult(_roundId, _resultPrice);
+        _processRoundResult(_roundId, _originBtcPrice);
         _settleRound(_roundId);
     }
 
@@ -289,17 +287,39 @@ contract BitcoinPricePredictionPool is
         (, int256 price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
         // Validate price and freshness
         _checkPriceFeed(price, updatedAt);
-        uint256 formattedPrice = uint256(price) * 100;
-        round.base.resultBtcPrice = formattedPrice;
         round.base.status = RoundStatus.RESULTED;
 
         // Process winners, closest prediction and emit event
-        _processRoundResult(_roundId, formattedPrice);
+        _processRoundResult(_roundId, uint256(price));
 
         emit PriceUpdateTriggered(_roundId, block.timestamp);
 
         // Call existing settle logic
         _settleRound(_roundId);
+    }
+
+    /**
+     * @notice Shifts the price right by (decimals - 2) digits and rounds based on the next digit, keeping only 2 decimals.
+     * @dev The precision is automatically obtained from btcPriceFeed.decimals(). For example, if decimals is 8 and price is 1234567890, the result will be 1235 (representing 12.35).
+     * @param price The original price with btcPriceFeed.decimals() precision.
+     * @return resultBtcPrice The price rounded to 2 decimals (as integer, e.g. 12.35 => 1235).
+     */
+    function getResultBtcPrice(uint256 price) public view returns (uint256 resultBtcPrice) {
+        uint8 decimals = btcPriceFeed.decimals();
+        require(decimals >= 3, "decimals must be at least 3");
+        assembly {
+            // factor = 10 ** (decimals - 2)
+            let shift := sub(decimals, 2)
+            let factor := 1
+            for { let i := 0 } lt(i, shift) { i := add(i, 1) } { factor := mul(factor, 10) }
+            // rounder = 10 ** (decimals - 3) * 5
+            let roundShift := sub(decimals, 3)
+            let rounder := 1
+            for { let i := 0 } lt(i, roundShift) { i := add(i, 1) } { rounder := mul(rounder, 10) }
+            rounder := mul(rounder, 5)
+            // result = (price + rounder) / factor
+            resultBtcPrice := div(add(price, rounder), factor)
+        }
     }
 
     /**

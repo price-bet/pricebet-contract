@@ -116,8 +116,8 @@ abstract contract CommonPool is
         require(_minBetAmount > 0, "Min bet amount must be greater than 0");
         minBetAmount = _minBetAmount;
     }
-    // ---------------------- User Query Functions ----------------------
 
+    // ---------------------- User Query Functions ----------------------
     /**
      * @notice Get comprehensive statistics for a user.
      * @param user User address.

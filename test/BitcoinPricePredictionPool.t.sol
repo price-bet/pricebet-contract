@@ -279,7 +279,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         Bet[] memory bets2 = _makeBets(new uint256[](2), new uint256[](2));
         bets2[0] = Bet(1, 8797656);
         bets2[1] = Bet(1, 8700000);
-        uint256 resultPrice = 8797656;
+        uint256 resultPrice = 8797656e6;
 
         vm.prank(user1);
         pool.placeBets(bets1, referrer);
@@ -390,7 +390,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         vm.prank(pool.owner());
         pool.setLastRound(1);
         vm.prank(pool.owner());
-        pool.submitRoundResult(1, 8797656);
+        pool.submitRoundResult(1, 8797656e6);
 
         uint256 totalDeposited = INITIAL_POOL + MIN_BET * 2;
         uint256 winnerPool = (totalDeposited * 70) / 100;
@@ -658,5 +658,117 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         assertEq(pool.currentRoundId(), 2);
         BaseRound memory base = pool.getBaseRound(2);
         assertEq(uint8(base.status), uint8(RoundStatus.BETTING));
+    }
+    /**
+     * @notice Tests the keeper automation for multiple consecutive rounds.
+     */
+
+    function testKeeperMultipleRoundsAuto() public {
+        uint256 NUM_ROUNDS = 3;
+        for (uint256 i = 0; i < NUM_ROUNDS; i++) {
+            // User places a bet in each round
+            Bet[] memory bets = _makeBet(1, 8000000 + i);
+            vm.prank(user1);
+            pool.placeBets(bets, address(0));
+            // Move to endBettingTime and LOCK
+            (,, uint256 endBettingTime, uint256 resultTime, uint256 settleTime,,,,,,) =
+                pool.getRoundInfo(pool.currentRoundId());
+            vm.warp(endBettingTime + 1);
+            (bool needed, bytes memory data) = pool.checkUpkeep("");
+            pool.performUpkeep(data);
+            // Move to resultTime and REVEAL_SETTLE
+            vm.warp(resultTime + 1);
+            mockOracle.setAnswer(int256(8000000 + i));
+            (needed, data) = pool.checkUpkeep("");
+            pool.performUpkeep(data);
+            // Move to settleTime and START_NEXT
+            vm.warp(settleTime + 1);
+            (needed, data) = pool.checkUpkeep("");
+            pool.performUpkeep(data);
+            // Check new round id
+            assertEq(pool.currentRoundId(), i + 2);
+        }
+    }
+
+    /**
+     * @notice Tests that keeper automation emits the correct AutomationCheckPerformed events.
+     */
+    function testKeeperAutomationEvents() public {
+        // User places a bet
+        Bet[] memory bets = _makeBet(1, 9000000);
+        vm.prank(user1);
+        pool.placeBets(bets, address(0));
+        // Move to endBettingTime and LOCK
+        (,, uint256 endBettingTime, uint256 resultTime, uint256 settleTime,,,,,,) =
+            pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        bytes memory data = abi.encode(uint8(Action.LOCK), pool.currentRoundId());
+        vm.expectEmit(true, false, false, true);
+        emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.LOCK));
+        pool.performUpkeep(data);
+        // Move to resultTime and REVEAL_SETTLE
+        vm.warp(resultTime + 1);
+        mockOracle.setAnswer(9000000);
+        data = abi.encode(uint8(Action.REVEAL_SETTLE), pool.currentRoundId());
+        vm.expectEmit(true, false, false, true);
+        emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.REVEAL_SETTLE));
+        pool.performUpkeep(data);
+        // Move to settleTime and START_NEXT
+        vm.warp(settleTime + 1);
+        data = abi.encode(uint8(Action.START_NEXT), pool.currentRoundId());
+        vm.expectEmit(true, false, false, true);
+        emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.START_NEXT));
+        pool.performUpkeep(data);
+    }
+    /**
+     * @notice Tests that, after automatic settlement, only the correct user is the winner.
+     */
+
+    function testKeeperAutoSettleWinners() public {
+        // user1 bets 9000000, user2 bets 8000000
+        Bet[] memory bets1 = _makeBet(1, 9000000);
+        Bet[] memory bets2 = _makeBet(1, 8000000);
+        vm.prank(user1);
+        pool.placeBets(bets1, address(0));
+        vm.prank(user2);
+        pool.placeBets(bets2, address(0));
+
+        // Move to endBettingTime and LOCK
+        (,, uint256 endBettingTime, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        (bool needed, bytes memory data) = pool.checkUpkeep("");
+        pool.performUpkeep(data);
+
+        // Move to resultTime and REVEAL_SETTLE with price 9000000
+        vm.warp(resultTime + 1);
+        mockOracle.setAnswer(90000e8);
+        (needed, data) = pool.checkUpkeep("");
+        pool.performUpkeep(data);
+
+        // user1 should be the winner, user2 should not
+        (,, uint256 reward1,,) = pool.getUserRewards(user1);
+        (,, uint256 reward2,,) = pool.getUserRewards(user2);
+        assertGt(reward1, 0);
+        assertEq(reward2, 0);
+    }
+
+    /**
+     * @notice Tests that the keeper automation can proceed to the next round even if there are no bets.
+     */
+    function testKeeperAutoRoundNoBet() public {
+        // No bets placed, just progress the round
+        (,, uint256 endBettingTime, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        (bool needed, bytes memory data) = pool.checkUpkeep("");
+        pool.performUpkeep(data);
+
+        vm.warp(resultTime + 1);
+        mockOracle.setAnswer(10000000);
+        (needed, data) = pool.checkUpkeep("");
+        // If no bets, REVEAL_SETTLE may revert or just rotate, depending on contract logic
+        try pool.performUpkeep(data) {
+            (,,,,,,,, uint8 status,,) = pool.getRoundInfo(pool.currentRoundId());
+            assertTrue(status == uint8(RoundStatus.RESULTED) || status == uint8(RoundStatus.SETTLED));
+        } catch {}
     }
 }

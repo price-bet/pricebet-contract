@@ -2,14 +2,10 @@
 pragma solidity ^0.8.20;
 
 // import {console} from "forge-std/console.sol";
-import {CommonStorage} from "../storage/CommonStorage.sol";
 import {BitcoinOddEvenBettingPoolStorage} from "../storage/BitcoinOddEvenBettingPoolStorage.sol";
 import {IBitcoinOddEvenBettingPool} from "../interfaces/IBitcoinOddEvenBettingPool.sol";
-import {IVault} from "../interfaces/IVault.sol";
 import {CommonPool} from "./CommonPool.sol";
 import {Errors} from "../libraries/Errors.sol";
-import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
@@ -211,8 +207,7 @@ contract BitcoinOddEvenBettingPool is
         (, int256 price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
         _checkPriceFeed(price, updatedAt);
         // NOTE: answeredInRound check is not strictly necessary for most price feeds
-        // Convert price to contract format (multiplied by 100)
-        uint256 formattedPrice = uint256(price) * 100;
+        uint256 formattedPrice = uint256(price);
         _processRoundResult(_roundId, formattedPrice, true);
     }
 
@@ -243,7 +238,7 @@ contract BitcoinOddEvenBettingPool is
 
         // Emit events
         if (isChainlink) {
-            emit RoundResulted(_roundId, btcPrice, round.base.winnerTotalCounts);
+            emit RoundResulted(_roundId, btcPrice, btcPrice, round.base.winnerTotalCounts);
             emit PriceUpdateTriggered(_roundId, block.timestamp);
         } else {
             emit ResultSubmitted(_roundId, result, btcPrice);

@@ -87,6 +87,11 @@ interface ICommon {
             uint256 totalReferralRewards
         );
 
+    /**
+     * @notice Returns the BaseRound struct for a specific round.
+     * @param roundId The round ID to query.
+     * @return base The BaseRound struct for the given round.
+     */
     function getBaseRound(uint256 roundId) external view returns (CommonStorage.BaseRound memory base);
 
     /**
