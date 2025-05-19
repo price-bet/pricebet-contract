@@ -55,8 +55,6 @@ contract BitcoinPricePredictionPool is
         uint256 _minBetAmount,
         address _btcPriceFeed
     ) external initializer {
-        require(_owner != address(0), "Invalid owner address");
-
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();

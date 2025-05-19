@@ -60,4 +60,7 @@ library Errors {
     error CannotReferYourself();
     error InvalidBetCount(uint256 index);
     error TotalBetCountExceeds(uint256 total, uint256 max);
+
+    error FeeTooHigh(uint256 platformFee, uint256 max);
+    error TotalFeesTooHigh(uint256 platformFee, uint256 referral, uint256 maxTotal);
 }

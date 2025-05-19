@@ -33,6 +33,22 @@ contract BitcoinOddEvenBettingPool is
     constructor() {}
 
     /**
+     * @notice Ensures that the platform and referral fees are within acceptable limits.
+     * @dev Reverts if the platform fee exceeds 10% or if the sum of platform and referral fees exceeds 10%.
+     * @param _platformFeePercentage The percentage fee taken by the platform (in basis points, where 1000 = 10%).
+     * @param _referralPercentage The percentage fee allocated for referrals (in basis points, where 1000 = 10%).
+     */
+    modifier validFees(uint256 _platformFeePercentage, uint256 _referralPercentage) {
+        if (_platformFeePercentage > 1000) {
+            revert Errors.FeeTooHigh(_platformFeePercentage, 1000);
+        }
+        if (_platformFeePercentage + _referralPercentage > 1000) {
+            revert Errors.TotalFeesTooHigh(_platformFeePercentage, _referralPercentage, 1000);
+        }
+        _;
+    }
+
+    /**
      * @notice Initializes the contract and sets up the first betting round.
      * @param _owner Address that will be set as the contract owner.
      * @param _usdtToken Address of the USDT token contract.
@@ -50,16 +66,11 @@ contract BitcoinOddEvenBettingPool is
         uint256 _referralPercentage,
         uint256 _minBetAmount,
         address _btcPriceFeed
-    ) external initializer {
-        require(_owner != address(0), "Invalid owner address");
-
+    ) external initializer validFees(_platformFeePercentage, _referralPercentage) {
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();
         __CommonPool_init(_usdtToken, _vault, _minBetAmount, _referralPercentage, _btcPriceFeed);
-
-        require(_platformFeePercentage <= 1000, "Fee too high"); // Max 10%
-        require(_platformFeePercentage + _referralPercentage <= 1000, "Total fees too high");
 
         platformFeePercentage = _platformFeePercentage;
         roundDuration = 30 minutes; // Default round duration
@@ -491,9 +502,12 @@ contract BitcoinOddEvenBettingPool is
      * @notice Set the referral reward percentage.
      * @param _referralPercentage New referral percentage (basis points, 10000 = 100%).
      */
-    function setReferralPercentage(uint256 _referralPercentage) external onlyOwner whenNotPaused {
-        require(_referralPercentage <= 1000, "Referral percentage too high");
-        require(platformFeePercentage + _referralPercentage <= 1000, "Total fees too high");
+    function setReferralPercentage(uint256 _referralPercentage)
+        external
+        validFees(platformFeePercentage, _referralPercentage)
+        onlyOwner
+        whenNotPaused
+    {
         uint256 oldPercentage = referralBetPercentage;
         referralBetPercentage = _referralPercentage;
         emit ReferralPercentageUpdated(oldPercentage, _referralPercentage);
