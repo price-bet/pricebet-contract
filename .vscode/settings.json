@@ -1,7 +1,7 @@
 // .vscode/settings.json
 {
   // Solidity settings
-  "solidity.linter": "solhint",
+  // "solidity.linter": "solhint",
   "solidity.compileUsingRemoteVersion": "0.8.20",
   "solidity.packageDefaultDependenciesContractsDirectory": "",
   "solidity.packageDefaultDependenciesDirectory": "lib",

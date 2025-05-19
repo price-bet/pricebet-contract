@@ -67,14 +67,6 @@ contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
     event RoundLocked(uint256 indexed roundId, uint256 endBettingTime);
 
     /**
-     * @notice Emitted when the result of a round is submitted.
-     * @param roundId The round ID.
-     * @param result The result of the round (EVEN or ODD).
-     * @param resultBtcPrice The BTC price used to determine the result.
-     */
-    event ResultSubmitted(uint256 indexed roundId, BetType result, uint256 resultBtcPrice);
-
-    /**
      * @notice Emitted when a round is settled and rewards are distributed.
      * @param roundId The round ID.
      * @param poolTotal The total pool amount for this round.

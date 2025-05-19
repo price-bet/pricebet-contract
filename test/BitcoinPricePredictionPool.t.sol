@@ -101,11 +101,11 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         }
         return bets;
     }
+
     /**
      * @notice Verifies the initial state of the pool contract after deployment.
      * @dev Checks pool parameters, round status, and initial values.
      */
-
     function testInitialState() public view {
         assertEq(vault.getBalance(address(mockUSDT)), INITIAL_POOL);
         assertEq(pool.currentInitialPoolAmount(), INITIAL_POOL);
@@ -514,10 +514,10 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         vm.warp(base + 10 days);
         assertEq(pool.getContractRunDays(), 10);
     }
+
     /**
      * @notice Tests that the AutomationCheckPerformed event is emitted correctly by performUpkeep.
      */
-
     function testAutomationCheckPerformedEvent() public {
         // Prepare: Lock round via keeper
         (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
@@ -536,7 +536,10 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
         bytes memory performData = abi.encode(uint8(Action.LOCK), pool.currentRoundId() + 1);
-        vm.expectRevert("Invalid roundId");
+        vm.expectRevert(
+            abi.encodeWithSelector(Errors.InvalidRoundId.selector, pool.currentRoundId() + 1, pool.currentRoundId())
+        );
+
         pool.performUpkeep(performData);
     }
 
@@ -605,10 +608,10 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         vm.expectRevert(Errors.TooEarlyForPriceSubmission.selector);
         pool.performUpkeep(performData2);
     }
+
     /**
      * @notice Tests the full keeper automation flow: user bets, auto lock, auto reveal/settle, auto start next round.
      */
-
     function testKeeperFullRoundAutomation() public {
         // User places a bet
         Bet[] memory bets = _makeBet(1, 88888800);
@@ -659,10 +662,10 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         BaseRound memory base = pool.getBaseRound(2);
         assertEq(uint8(base.status), uint8(RoundStatus.BETTING));
     }
+
     /**
      * @notice Tests the keeper automation for multiple consecutive rounds.
      */
-
     function testKeeperMultipleRoundsAuto() public {
         uint256 NUM_ROUNDS = 3;
         for (uint256 i = 0; i < NUM_ROUNDS; i++) {
@@ -720,10 +723,10 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.START_NEXT));
         pool.performUpkeep(data);
     }
+
     /**
      * @notice Tests that, after automatic settlement, only the correct user is the winner.
      */
-
     function testKeeperAutoSettleWinners() public {
         // user1 bets 9000000, user2 bets 8000000
         Bet[] memory bets1 = _makeBet(1, 9000000);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-// import {console} from "forge-std/console.sol";
+import "forge-std/Test.sol";
 import {BitcoinOddEvenBettingPoolStorage} from "../storage/BitcoinOddEvenBettingPoolStorage.sol";
 import {IBitcoinOddEvenBettingPool} from "../interfaces/IBitcoinOddEvenBettingPool.sol";
 import {CommonPool} from "./CommonPool.sol";
@@ -195,7 +195,7 @@ contract BitcoinOddEvenBettingPool is
      * @param _bitcoinPrice Bitcoin price at result time
      */
     function submitRoundResult(uint256 _roundId, uint256 _bitcoinPrice) external onlyOwner {
-        _processRoundResult(_roundId, _bitcoinPrice, false);
+        _processRoundResult(_roundId, _bitcoinPrice);
     }
 
     /**
@@ -206,9 +206,9 @@ contract BitcoinOddEvenBettingPool is
     function _revealAndSettle(uint256 _roundId) internal override {
         (, int256 price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
         _checkPriceFeed(price, updatedAt);
-        // NOTE: answeredInRound check is not strictly necessary for most price feeds
-        uint256 formattedPrice = uint256(price);
-        _processRoundResult(_roundId, formattedPrice, true);
+        console.log("Price: %s, UpdatedAt: %s", uint256(price), updatedAt);
+
+        _processRoundResult(_roundId, uint256(price));
     }
 
     /**
@@ -217,9 +217,8 @@ contract BitcoinOddEvenBettingPool is
      *      updates round status, emits relevant events, and initiates settlement.
      * @param _roundId The unique identifier for the round.
      * @param btcPrice The Bitcoin price used for result calculation.
-     * @param isChainlink Indicates if the result is sourced from Chainlink.
      */
-    function _processRoundResult(uint256 _roundId, uint256 btcPrice, bool isChainlink) private {
+    function _processRoundResult(uint256 _roundId, uint256 btcPrice) internal {
         Round storage round = rounds[_roundId];
         _checkRoundRevealable(round.base);
 
@@ -237,12 +236,8 @@ contract BitcoinOddEvenBettingPool is
         round.base.winnerTotalCounts = winnerTotalCounts;
 
         // Emit events
-        if (isChainlink) {
-            emit RoundResulted(_roundId, btcPrice, btcPrice, round.base.winnerTotalCounts);
-            emit PriceUpdateTriggered(_roundId, block.timestamp);
-        } else {
-            emit ResultSubmitted(_roundId, result, btcPrice);
-        }
+        emit RoundResulted(_roundId, btcPrice, btcPrice, round.base.winnerTotalCounts);
+        emit PriceUpdateTriggered(_roundId, block.timestamp);
 
         // Settle round (ensure _settleRound is safe and reentrancy-guarded if needed)
         _settleRound(_roundId);
@@ -267,7 +262,7 @@ contract BitcoinOddEvenBettingPool is
      * @notice Settle a round and distribute rewards. Only callable by owner.
      * @param _roundId The round to settle.
      */
-    function settleRound(uint256 _roundId) external onlyOwner {
+    function settleRound(uint256 _roundId) external onlyOwner whenNotPaused {
         _settleRound(_roundId);
     }
 
@@ -496,7 +491,7 @@ contract BitcoinOddEvenBettingPool is
      * @notice Set the referral reward percentage.
      * @param _referralPercentage New referral percentage (basis points, 10000 = 100%).
      */
-    function setReferralPercentage(uint256 _referralPercentage) external onlyOwner {
+    function setReferralPercentage(uint256 _referralPercentage) external onlyOwner whenNotPaused {
         require(_referralPercentage <= 1000, "Referral percentage too high");
         require(platformFeePercentage + _referralPercentage <= 1000, "Total fees too high");
         uint256 oldPercentage = referralBetPercentage;
@@ -508,8 +503,8 @@ contract BitcoinOddEvenBettingPool is
      * @notice Set the round duration.
      * @param _roundDuration New round duration in seconds.
      */
-    function setRoundDuration(uint256 _roundDuration) external onlyOwner {
-        require(_roundDuration >= 10 minutes, "Duration too short");
+    function setRoundDuration(uint256 _roundDuration) external onlyOwner whenNotPaused {
+        require(_roundDuration >= 5 minutes, "Duration too short");
         require(_roundDuration <= 24 hours, "Duration too long");
         uint256 oldDuration = roundDuration;
         roundDuration = _roundDuration;
@@ -531,16 +526,7 @@ contract BitcoinOddEvenBettingPool is
         returns (bool upkeepNeeded, bytes memory performData)
     {
         Round storage round = rounds[currentRoundId];
-        if (round.base.status == RoundStatus.BETTING && block.timestamp >= round.base.endBettingTime) {
-            return (true, abi.encode(uint8(Action.LOCK), currentRoundId));
-        }
-        if (round.base.status == RoundStatus.LOCKED && block.timestamp >= round.base.resultTime) {
-            return (true, abi.encode(uint8(Action.REVEAL_SETTLE), currentRoundId));
-        }
-        if (round.base.status == RoundStatus.SETTLED && block.timestamp >= round.base.settleTime) {
-            return (true, abi.encode(uint8(Action.START_NEXT), currentRoundId));
-        }
-        return (false, "");
+        return _checkAction(round.base);
     }
 
     /**
@@ -550,18 +536,6 @@ contract BitcoinOddEvenBettingPool is
      * @param performData Encoded action data
      */
     function performUpkeep(bytes calldata performData) external override {
-        (uint8 action, uint256 roundId) = abi.decode(performData, (uint8, uint256));
-        emit AutomationCheckPerformed(roundId, block.timestamp, action);
-        require(roundId == currentRoundId, "Invalid roundId");
-
-        if (action == uint8(Action.LOCK)) {
-            _lockRound(roundId);
-        } else if (action == uint8(Action.REVEAL_SETTLE)) {
-            _revealAndSettle(roundId);
-        } else if (action == uint8(Action.START_NEXT)) {
-            _startNewRound();
-        } else {
-            revert Errors.UnknownAction();
-        }
+        _handleAutomation(performData);
     }
 }

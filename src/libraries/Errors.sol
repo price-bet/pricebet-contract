@@ -38,6 +38,7 @@ library Errors {
     /// @notice Error for invalid round status
     error NotResulted();
     /// @notice Error for no bets to settle
+    error InvalidRoundId(uint256 input, uint256 current);
     error NoBets();
     error PreviousRoundNotSettled();
     error StalePrice();
