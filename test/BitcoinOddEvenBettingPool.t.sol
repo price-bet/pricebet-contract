@@ -725,9 +725,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         uint256 roundId = pool.currentRoundId();
 
         vm.expectEmit(true, false, false, true);
-        emit RoundResulted(roundId, btcPrice, btcPrice, 1);
-        vm.expectEmit(true, false, false, true);
-        emit PriceUpdateTriggered(roundId, block.timestamp);
+        emit RoundResulted(roundId, btcPrice, 1, 1);
+
         (needed, data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
 

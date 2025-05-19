@@ -74,7 +74,7 @@ contract BitcoinPricePredictionPool is
         Round storage round = rounds[_roundId];
         _checkRoundCanLock(round.base);
         round.base.status = RoundStatus.LOCKED;
-        emit RoundStatusUpdated(_roundId, RoundStatus.LOCKED);
+        emit RoundLocked(currentRoundId, block.timestamp);
     }
 
     /**
@@ -289,8 +289,6 @@ contract BitcoinPricePredictionPool is
 
         // Process winners, closest prediction and emit event
         _processRoundResult(_roundId, uint256(price));
-
-        emit PriceUpdateTriggered(_roundId, block.timestamp);
 
         // Call existing settle logic
         _settleRound(_roundId);

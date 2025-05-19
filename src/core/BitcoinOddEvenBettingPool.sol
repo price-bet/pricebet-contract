@@ -124,7 +124,6 @@ contract BitcoinOddEvenBettingPool is
         Round storage round = rounds[_roundId];
         _checkRoundCanLock(round.base);
         round.base.status = RoundStatus.LOCKED;
-        emit RoundStatusUpdated(_roundId, RoundStatus.LOCKED);
         emit RoundLocked(currentRoundId, block.timestamp);
     }
 
@@ -247,8 +246,7 @@ contract BitcoinOddEvenBettingPool is
         round.base.winnerTotalCounts = winnerTotalCounts;
 
         // Emit events
-        emit RoundResulted(_roundId, btcPrice, btcPrice, round.base.winnerTotalCounts);
-        emit PriceUpdateTriggered(_roundId, block.timestamp);
+        emit RoundResulted(_roundId, btcPrice, uint256(result), round.base.winnerTotalCounts);
 
         // Settle round (ensure _settleRound is safe and reentrancy-guarded if needed)
         _settleRound(_roundId);
