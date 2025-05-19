@@ -55,8 +55,6 @@ contract BitcoinPricePredictionPool is
         uint256 _minBetAmount,
         address _btcPriceFeed
     ) external initializer {
-        require(_owner != address(0), "Invalid owner address");
-
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();
@@ -76,7 +74,7 @@ contract BitcoinPricePredictionPool is
         Round storage round = rounds[_roundId];
         _checkRoundCanLock(round.base);
         round.base.status = RoundStatus.LOCKED;
-        emit RoundStatusUpdated(_roundId, RoundStatus.LOCKED);
+        emit RoundLocked(currentRoundId, block.timestamp);
     }
 
     /**
@@ -245,7 +243,7 @@ contract BitcoinPricePredictionPool is
         round.base.resultBtcPrice = _resultBtcPrice;
 
         if (round.isLastRound && round.isClosestMode) {
-            findClosestPrediction(_roundId, _resultBtcPrice);
+            _findClosestPrediction(_roundId, _resultBtcPrice);
         }
 
         emit RoundResulted(_roundId, _originBtcPrice, _resultBtcPrice, winnerTotalCounts);
@@ -292,8 +290,6 @@ contract BitcoinPricePredictionPool is
         // Process winners, closest prediction and emit event
         _processRoundResult(_roundId, uint256(price));
 
-        emit PriceUpdateTriggered(_roundId, block.timestamp);
-
         // Call existing settle logic
         _settleRound(_roundId);
     }
@@ -327,9 +323,9 @@ contract BitcoinPricePredictionPool is
      * @dev Iterates all bettors and all bet prices for the round, finds the prediction with the minimal absolute difference to the result.
      *      If multiple predictions have the same difference, the smallest predicted price is chosen.
      * @param _roundId The round ID.
-     * @param _resultPrice The actual result price (multiplied by 100).
+     * @param _resultPrice The actual result price.
      */
-    function findClosestPrediction(uint256 _roundId, uint256 _resultPrice) internal {
+    function _findClosestPrediction(uint256 _roundId, uint256 _resultPrice) internal {
         uint256 closestDiff = type(uint256).max;
         uint256 closestPredictedPrice = 0;
 
@@ -688,16 +684,7 @@ contract BitcoinPricePredictionPool is
         returns (bool upkeepNeeded, bytes memory performData)
     {
         Round storage round = rounds[currentRoundId];
-        if (round.base.status == RoundStatus.BETTING && block.timestamp >= round.base.endBettingTime) {
-            return (true, abi.encode(uint8(Action.LOCK), currentRoundId));
-        }
-        if (round.base.status == RoundStatus.LOCKED && block.timestamp >= round.base.resultTime) {
-            return (true, abi.encode(uint8(Action.REVEAL_SETTLE), currentRoundId));
-        }
-        if (round.base.status == RoundStatus.SETTLED && block.timestamp >= round.base.settleTime) {
-            return (true, abi.encode(uint8(Action.START_NEXT), currentRoundId));
-        }
-        return (false, "");
+        return _checkAction(round.base);
     }
 
     /**
@@ -707,18 +694,6 @@ contract BitcoinPricePredictionPool is
      * @param performData Encoded action data.
      */
     function performUpkeep(bytes calldata performData) external override {
-        (uint8 action, uint256 roundId) = abi.decode(performData, (uint8, uint256));
-        emit AutomationCheckPerformed(roundId, block.timestamp, action);
-        require(roundId == currentRoundId, "Invalid roundId");
-
-        if (action == uint8(Action.LOCK)) {
-            _lockRound(roundId);
-        } else if (action == uint8(Action.REVEAL_SETTLE)) {
-            _revealAndSettle(roundId);
-        } else if (action == uint8(Action.START_NEXT)) {
-            _startNewRound();
-        } else {
-            revert Errors.UnknownAction();
-        }
+        _handleAutomation(performData);
     }
 }

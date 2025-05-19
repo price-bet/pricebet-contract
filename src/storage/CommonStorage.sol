@@ -232,29 +232,28 @@ contract CommonStorage {
     );
 
     /**
-     * @notice Emitted when round status is updated.
-     * @param roundId The round ID.
-     * @param newStatus The new status.
+     * @notice Emitted when a round is locked and betting is closed.
+     * @param roundId The round ID that is locked.
+     * @param endBettingTime The timestamp when betting ended.
      */
-    event RoundStatusUpdated(uint256 indexed roundId, RoundStatus newStatus);
+    event RoundLocked(uint256 indexed roundId, uint256 endBettingTime);
 
     /**
      * @notice Emitted when a round result is set.
      * @param roundId The round ID.
      * @param originBtcPrice Origin BTC price.
-     * @param resultBtcPrice Final BTC price.
+     * @param result Final result.
      * @param winnerTotalCounts Number of winning bets.
      */
-    event RoundResulted(
-        uint256 indexed roundId, uint256 originBtcPrice, uint256 resultBtcPrice, uint256 winnerTotalCounts
-    );
+    event RoundResulted(uint256 indexed roundId, uint256 originBtcPrice, uint256 result, uint256 winnerTotalCounts);
 
     /**
-     * @notice Emitted when price update is triggered.
+     * @notice Emitted when a round is settled and rewards are distributed.
      * @param roundId The round ID.
-     * @param timestamp The update time.
+     * @param poolTotal The total pool amount for this round.
+     * @param platformFees The platform fees collected from this round.
      */
-    event PriceUpdateTriggered(uint256 indexed roundId, uint256 timestamp);
+    event RoundSettled(uint256 indexed roundId, uint256 poolTotal, uint256 platformFees);
 
     /**
      * @notice Emitted when automation check is performed.

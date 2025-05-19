@@ -401,18 +401,24 @@ abstract contract CommonPool is
     }
 
     /**
-     * @notice Checks the validity of the price feed data.
-     * @dev Reverts if price is non-positive or too stale.
+     * @notice Validates the price feed data for correctness and freshness.
+     * @dev Reverts if the price is non-positive or if the price data is older than 30 minutes.
+     *      Prevents underflow in block.timestamp subtraction for early blocks.
      * @param price The price value from the feed.
-     * @param updatedAt The timestamp of the price update.
+     * @param updatedAt The timestamp when the price was last updated.
+     */
+    /**
+     * @notice Validates the price feed data for correctness and freshness.
+     * @dev Reverts with a custom error if the price is non-positive or if the price data is older than 30 minutes.
+     *      Prevents underflow in block.timestamp subtraction for early blocks.
+     * @param price The price value from the feed.
+     * @param updatedAt The timestamp when the price was last updated.
      */
     function _checkPriceFeed(int256 price, uint256 updatedAt) internal view {
-        if (price <= 0) {
-            revert Errors.InvalidPrice();
-        }
-        if (updatedAt < block.timestamp - 3600) {
-            revert Errors.StalePrice();
-        }
+        if (price <= 0) revert Errors.InvalidPrice();
+        // 30 minutes = 1800 seconds
+        uint256 threshold = block.timestamp > 1800 ? block.timestamp - 1800 : 0;
+        if (updatedAt < threshold) revert Errors.StalePrice();
     }
 
     /**
@@ -477,6 +483,50 @@ abstract contract CommonPool is
         if (!isBettorInRound[roundId][user]) {
             roundBettors[roundId].push(user);
             isBettorInRound[roundId][user] = true;
+        }
+    }
+
+    /**
+     * @notice Checks the current round status and determines if upkeep is needed.
+     * @dev Returns a tuple indicating whether upkeep is needed and the encoded action data.
+     * @param base The storage reference to the round base information.
+     * @return upkeepNeeded True if an upkeep action should be performed, false otherwise.
+     * @return performData The encoded action and current round id for the keeper.
+     */
+    function _checkAction(BaseRound storage base) internal view returns (bool upkeepNeeded, bytes memory performData) {
+        if (base.status == RoundStatus.BETTING && block.timestamp >= base.endBettingTime) {
+            return (true, abi.encode(uint8(Action.LOCK), currentRoundId));
+        }
+        if (base.status == RoundStatus.LOCKED && block.timestamp >= base.resultTime) {
+            return (true, abi.encode(uint8(Action.REVEAL_SETTLE), currentRoundId));
+        }
+        if (base.status == RoundStatus.SETTLED && block.timestamp >= base.settleTime) {
+            return (true, abi.encode(uint8(Action.START_NEXT), currentRoundId));
+        }
+        return (false, "");
+    }
+
+    /**
+     * @notice Handles automation actions based on the performData encoded by the keeper.
+     * @dev Decodes performData, emits event, checks roundId, and dispatches to the corresponding action handler.
+     * @param performData Encoded action and roundId.
+     */
+    function _handleAutomation(bytes calldata performData) internal {
+        (uint8 action, uint256 roundId) = abi.decode(performData, (uint8, uint256));
+        emit AutomationCheckPerformed(roundId, block.timestamp, action);
+
+        if (roundId != currentRoundId) {
+            revert Errors.InvalidRoundId(roundId, currentRoundId);
+        }
+
+        if (action == uint8(Action.LOCK)) {
+            _lockRound(roundId);
+        } else if (action == uint8(Action.REVEAL_SETTLE)) {
+            _revealAndSettle(roundId);
+        } else if (action == uint8(Action.START_NEXT)) {
+            _startNewRound();
+        } else {
+            revert Errors.UnknownAction();
         }
     }
 

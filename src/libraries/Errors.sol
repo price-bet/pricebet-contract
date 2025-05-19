@@ -38,6 +38,7 @@ library Errors {
     /// @notice Error for invalid round status
     error NotResulted();
     /// @notice Error for no bets to settle
+    error InvalidRoundId(uint256 input, uint256 current);
     error NoBets();
     error PreviousRoundNotSettled();
     error StalePrice();
@@ -59,4 +60,7 @@ library Errors {
     error CannotReferYourself();
     error InvalidBetCount(uint256 index);
     error TotalBetCountExceeds(uint256 total, uint256 max);
+
+    error FeeTooHigh(uint256 platformFee, uint256 max);
+    error TotalFeesTooHigh(uint256 platformFee, uint256 referral, uint256 maxTotal);
 }

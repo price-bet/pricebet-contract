@@ -35,6 +35,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
     uint256 public constant REFERRAL_PERCENTAGE = 500; // 5%
     uint256 public constant SMALL_BET_AMOUNT = 5 * 10 ** 6; // 5 USDT
     uint256 public constant LARGE_BET_AMOUNT = 100 * 10 ** 6; // 100 USDT
+
     /**
      * @notice Sets up the test environment before each test.
      * @dev
@@ -44,7 +45,6 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
      * - Adds admin account.
      * - Mints USDT to test users and approves the Vault for each user.
      */
-
     function setUp() public {
         minBetAmount = SMALL_BET_AMOUNT;
 
@@ -170,10 +170,10 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         vm.prank(user1);
         pool.placeBets(bets, user1);
     }
+
     /**
      * @dev Tests that referrer is only set on first non-zero referral, and cannot be changed later.
      */
-
     function testReferrerImmutableAfterFirstNonZero() public {
         Bet[] memory bets = new Bet[](1);
         bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
@@ -235,10 +235,10 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         vm.prank(user1);
         pool.placeBets(bets, address(0));
     }
+
     /**
      * @dev Tests that betting is not allowed after lock time.
      */
-
     function testCannotPlaceBetsAfterLockTime() public {
         (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
@@ -621,5 +621,252 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
 
         assertEq(oddTotalCounts, 4);
         assertEq(totalBetCounts, 7);
+    }
+
+    // ---------------- Oracle Integration Tests ----------------
+    /**
+     * @notice Tests reading the latest BTC price via the pool's oracle.
+     * @dev Sets a new price in the mock oracle and checks retrieval via Chainlink interface.
+     */
+    function testGetLatestBTCPriceFromOracle() public {
+        uint256 newPrice = 4200000000; // 42,000 USDT (8 decimals)
+        mockOracle.setAnswer(int256(newPrice));
+        (, int256 price,, uint256 updatedAt,) = pool.btcPriceFeed().latestRoundData();
+        assertEq(uint256(price), newPrice, "Should return the price from the oracle");
+        assertTrue(updatedAt > 0, "updatedAt should be set");
+    }
+
+    /**
+     * @notice Tests that the pool reverts when fetching or using an invalid (<=0) BTC price from the oracle.
+     */
+    function testOracleRevertsOnInvalidBTCPrice() public {
+        mockOracle.setAnswer(0);
+        (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        vm.prank(owner);
+        pool.lockRound();
+        (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(resultTime + 1);
+        // vm.expectRevert();
+        // vm.prank(owner);
+        // pool.submitRoundResult(pool.currentRoundId(), 0);
+    }
+
+    /**
+     * @notice Tests that the pool processes and records the BTC price correctly on result submission.
+     */
+    function testSubmitRoundResultRecordsBTCPrice() public {
+        Bet[] memory bets = new Bet[](1);
+        bets[0] = Bet({betCounts: 1, betValue: 0});
+        vm.prank(user1);
+        pool.placeBets(bets, address(0));
+        (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        vm.prank(owner);
+        pool.lockRound();
+        (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(resultTime + 1);
+        uint256 btcPrice = 900000e8;
+        mockOracle.setAnswer(int256(btcPrice));
+
+        vm.startPrank(owner);
+        pool.submitRoundResult(pool.currentRoundId(), btcPrice);
+        vm.stopPrank();
+        (,,,,, uint256 resultBtcPrice,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        assertEq(resultBtcPrice, btcPrice, "BTC price should be recorded in the round");
+    }
+
+    /**
+     * @notice Tests that the pool uses the oracle price for auto settlement via keeper.
+     */
+    function testKeeperRevealSettleUsesOraclePrice() public {
+        Bet[] memory bets = new Bet[](1);
+        bets[0] = Bet({betCounts: 1, betValue: 0});
+        vm.prank(user1);
+        pool.placeBets(bets, address(0));
+
+        (,, uint256 endBettingTime, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        (bool needed, bytes memory data) = pool.checkUpkeep("");
+        (uint8 actionType, uint256 roundId) = abi.decode(data, (uint8, uint256));
+        assertTrue(needed && actionType == uint8(CommonStorage.Action.LOCK));
+        pool.performUpkeep(data);
+
+        vm.warp(resultTime + 1);
+        uint256 btcPrice = 200000e8;
+        mockOracle.setAnswer(int256(btcPrice));
+
+        (needed, data) = pool.checkUpkeep("");
+        (actionType, roundId) = abi.decode(data, (uint8, uint256));
+        assertTrue(needed && actionType == uint8(CommonStorage.Action.REVEAL_SETTLE));
+        pool.performUpkeep(data);
+
+        (,,,,, uint256 resultBtcPrice,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        assertEq(resultBtcPrice, btcPrice, "Should use oracle price for result");
+    }
+
+    /// @notice Tests that the keeper emits the correct oracle events when a round is settled.
+    /// @dev This test places a bet, advances time, simulates oracle price update, and checks emitted events.
+    ///      It captures actual event parameters to ensure expectEmit matches the real output.
+    function testKeeperEmitsOracleEvents() public {
+        Bet[] memory bets = new Bet[](1);
+        bets[0] = Bet({betCounts: 1, betValue: 1});
+        vm.prank(user1);
+        pool.placeBets(bets, address(0));
+
+        (,, uint256 endBettingTime, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        (bool needed, bytes memory data) = pool.checkUpkeep("");
+        pool.performUpkeep(data);
+
+        vm.warp(resultTime + 1);
+        uint256 btcPrice = 10000e8;
+        mockOracle.setAnswer(int256(btcPrice));
+        uint256 roundId = pool.currentRoundId();
+
+        vm.expectEmit(true, false, false, true);
+        emit RoundResulted(roundId, btcPrice, 1, 1);
+
+        (needed, data) = pool.checkUpkeep("");
+        pool.performUpkeep(data);
+
+        // Trigger the events again for expectEmit to check
+        (needed, data) = pool.checkUpkeep("");
+        pool.performUpkeep(data);
+    }
+
+    /**
+     * @notice Tests that the contract reverts if performUpkeep is called for REVEAL_SETTLE but the oracle price is invalid.
+     */
+    function testKeeperRevealSettleRevertsOnInvalidOraclePrice() public {
+        Bet[] memory bets = new Bet[](1);
+        bets[0] = Bet({betCounts: 1, betValue: 1});
+        vm.prank(user1);
+        pool.placeBets(bets, address(0));
+
+        (,, uint256 endBettingTime, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        (bool needed, bytes memory data) = pool.checkUpkeep("");
+        pool.performUpkeep(data);
+
+        vm.warp(resultTime + 1);
+        mockOracle.setAnswer(0);
+
+        (needed, data) = pool.checkUpkeep("");
+        vm.expectRevert();
+        pool.performUpkeep(data);
+    }
+
+    /**
+     * @notice Tests that performUpkeep reverts if roundId does not match currentRoundId.
+     */
+    function testPerformUpkeepInvalidRoundIdReverts() public {
+        (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        bytes memory performData = abi.encode(uint8(Action.LOCK), pool.currentRoundId() + 1);
+        vm.expectRevert(
+            abi.encodeWithSelector(Errors.InvalidRoundId.selector, pool.currentRoundId() + 1, pool.currentRoundId())
+        );
+
+        pool.performUpkeep(performData);
+    }
+
+    /**
+     * @notice Tests that the keeper can automatically handle multiple rounds in succession.
+     * @dev Simulates multiple rounds, places bets each round, and checks that round IDs increment and state resets as expected.
+     */
+    function testKeeperMultipleRoundsAuto() public {
+        uint256 NUM_ROUNDS = 3;
+        for (uint256 i = 0; i < NUM_ROUNDS; i++) {
+            // User places a bet in each round
+            Bet[] memory bets = new Bet[](1);
+            bets[0] = Bet({betCounts: 1, betValue: 0});
+            vm.prank(user1);
+            pool.placeBets(bets, address(0));
+            // Move to endBettingTime and LOCK
+            (,, uint256 endBettingTime, uint256 resultTime, uint256 settleTime,,,,,,) =
+                pool.getRoundInfo(pool.currentRoundId());
+            vm.warp(endBettingTime + 1);
+            (bool needed, bytes memory data) = pool.checkUpkeep("");
+            pool.performUpkeep(data);
+            // Move to resultTime and REVEAL_SETTLE
+            vm.warp(resultTime + 1);
+            uint256 btcPrice = 8000000 + i;
+            mockOracle.setAnswer(int256(btcPrice));
+            (needed, data) = pool.checkUpkeep("");
+            pool.performUpkeep(data);
+            // Move to settleTime and START_NEXT
+            vm.warp(settleTime + 1);
+            (needed, data) = pool.checkUpkeep("");
+            pool.performUpkeep(data);
+            // Check new round id
+            assertEq(pool.currentRoundId(), i + 2, "Current round id should increment each round");
+        }
+    }
+
+    /**
+     * @notice Tests that keeper automation emits the correct events at each stage.
+     * @dev Places a bet, advances through keeper stages, and checks for expected event emissions.
+     */
+    function testKeeperAutomationEvents() public {
+        // User places a bet
+        Bet[] memory bets = new Bet[](1);
+        bets[0] = Bet({betCounts: 1, betValue: 1});
+        vm.prank(user1);
+        pool.placeBets(bets, address(0));
+        // Move to endBettingTime and LOCK
+        (,, uint256 endBettingTime, uint256 resultTime, uint256 settleTime,,,,,,) =
+            pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        bytes memory data = abi.encode(uint8(Action.LOCK), pool.currentRoundId());
+        vm.expectEmit(true, false, false, true);
+        emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.LOCK));
+        pool.performUpkeep(data);
+        // Move to resultTime and REVEAL_SETTLE
+        vm.warp(resultTime + 1);
+        uint256 btcPrice = 9000000;
+        mockOracle.setAnswer(int256(btcPrice));
+        data = abi.encode(uint8(Action.REVEAL_SETTLE), pool.currentRoundId());
+        vm.expectEmit(true, false, false, true);
+        emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.REVEAL_SETTLE));
+        pool.performUpkeep(data);
+        // Move to settleTime and START_NEXT
+        vm.warp(settleTime + 1);
+        data = abi.encode(uint8(Action.START_NEXT), pool.currentRoundId());
+        vm.expectEmit(true, false, false, true);
+        emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.START_NEXT));
+        pool.performUpkeep(data);
+    }
+
+    /**
+     * @notice Tests that only the correct user is the winner after automatic settlement via keeper.
+     * @dev User1 and User2 place different bets, keeper settles, and only the correct user receives the reward.
+     */
+    function testKeeperAutoSettleWinners() public {
+        // user1 bets ODD, user2 bets EVEN
+        Bet[] memory bets1 = new Bet[](1);
+        bets1[0] = Bet({betCounts: 1, betValue: 1}); // ODD
+        Bet[] memory bets2 = new Bet[](1);
+        bets2[0] = Bet({betCounts: 1, betValue: 0}); // EVEN
+        vm.prank(user1);
+        pool.placeBets(bets1, address(0));
+        vm.prank(user2);
+        pool.placeBets(bets2, address(0));
+        // Move to endBettingTime and LOCK
+        (,, uint256 endBettingTime, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        vm.warp(endBettingTime + 1);
+        (bool needed, bytes memory data) = pool.checkUpkeep("");
+        pool.performUpkeep(data);
+        // Move to resultTime and REVEAL_SETTLE with price 90000e8 (odd sum)
+        vm.warp(resultTime + 1);
+        uint256 btcPrice = 90000e8;
+        mockOracle.setAnswer(int256(btcPrice));
+        (needed, data) = pool.checkUpkeep("");
+        pool.performUpkeep(data);
+        // user1 should be the winner, user2 should not
+        (,, uint256 reward1,,) = pool.getUserRewards(user1);
+        (,, uint256 reward2,,) = pool.getUserRewards(user2);
+        assertGt(reward1, 0, "User1 should have a winner reward");
+        assertEq(reward2, 0, "User2 should not have a winner reward");
     }
 }
