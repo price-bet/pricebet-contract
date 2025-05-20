@@ -292,18 +292,14 @@ contract BitcoinOddEvenBettingPool is
     }
 
     /**
-     * @dev Distributes rewards for a specific round.
-     *
-     * The total pool is split as follows:
+     * @notice Distributes rewards for a specific round in a modular, stack-safe manner.
      * - 90% of the total pool is distributed among the winners proportionally to their bet counts.
-     * - 5% of each user's bet amount goes to their referrer as a referral reward.
+     *         - Each user's bet amount yields a referral reward to their referrer.
      * - The remaining amount is collected as platform service fees.
-     *
      * @param roundId The ID of the round to distribute rewards for.
      */
     function _distributeRewards(uint256 roundId) internal {
         Round storage round = rounds[roundId];
-        // Cache commonly used values to memory to reduce storage reads
         uint256 totalBetCounts = round.base.totalBetCounts;
         uint256 minBet = minBetAmount;
         uint256 totalPool = totalBetCounts * minBet;
@@ -311,11 +307,37 @@ contract BitcoinOddEvenBettingPool is
 
         uint256 winnerTotalCounts = round.base.winnerTotalCounts;
         uint256 winnerReward = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-        uint256 totalReferralReward = 0;
-        address[] memory users = roundBettors[roundId];
+        // Step 1: Distribute winner rewards and update loss stats
+        uint256 distributedWinnerReward = _distributeWinnerAndLoss(roundId, winnerTotalCounts, winnerReward);
+        // Step 2: Distribute referral rewards
+        uint256 totalReferralReward = _distributeReferralRewards(roundId);
+        // Step 3: Platform fee
+        uint256 platformFee = totalPool > (distributedWinnerReward + totalReferralReward)
+            ? totalPool - distributedWinnerReward - totalReferralReward
+            : 0;
+        if (platformFee > 0) {
+            vault.unlockBet(owner(), platformFee);
+            totalPlatformFees += platformFee;
+        }
+    }
+    /**
+     * @notice Distributes winner rewards and updates loss statistics in a single loop.
+     * @dev Each winner receives rewards proportional to their winning bet count.
+     * @param roundId The round ID.
+     * @param winnerTotalCounts Total number of winning bets.
+     * @param winnerReward Total amount allocated for winners.
+     * @return distributedWinnerReward The total amount actually distributed to all winners.
+     */
 
+    function _distributeWinnerAndLoss(uint256 roundId, uint256 winnerTotalCounts, uint256 winnerReward)
+        internal
+        returns (uint256 distributedWinnerReward)
+    {
+        address[] memory users = roundBettors[roundId];
+        Round storage round = rounds[roundId];
         uint8 resultValue = uint8(round.result);
-        // 1. Distribute rewards to winners proportionally to their bet counts
+
+        distributedWinnerReward = 0;
         if (winnerTotalCounts > 0) {
             for (uint256 i = 0; i < users.length; ++i) {
                 address user = users[i];
@@ -324,24 +346,24 @@ contract BitcoinOddEvenBettingPool is
                 UserRewards storage reward = userRewards[user];
                 UserStats storage stats = userStats[user];
 
-                // Distribute winner reward if applicable
+                // Winner reward
                 if (userWinBetCounts > 0) {
                     uint256 rewardAmount = (winnerReward * userWinBetCounts) / winnerTotalCounts;
                     if (rewardAmount > 0) {
                         reward.pendingRewards += rewardAmount;
                         reward.winnerReward += rewardAmount;
                         stats.totalWins += 1;
-
+                        distributedWinnerReward += rewardAmount;
                         vault.unlockBet(user, rewardAmount);
                     }
                 }
-                // Accumulate loss stats only once per user for all losing bets
+                // Loss stats
                 if (userLossBetCounts > 0) {
                     stats.totalLosses += userLossBetCounts;
                 }
             }
         } else {
-            // If there are no winners, count all bets as losses
+            // No winners: count all bets as losses
             for (uint256 i = 0; i < users.length; ++i) {
                 address user = users[i];
                 uint256 totalLoss = userBetCounts[roundId][user][0] + userBetCounts[roundId][user][1];
@@ -351,7 +373,18 @@ contract BitcoinOddEvenBettingPool is
                 }
             }
         }
-        // 2. Distribute referral rewards: referralBetPercentage of each user's total bet goes to their referrer
+    }
+    /**
+     * @notice Distributes referral rewards for a round.
+     * @dev Each user's total bet yields a referral reward to their referrer.
+     * @param roundId The round ID.
+     * @return totalReferralReward The total referral rewards distributed for this round.
+     */
+
+    function _distributeReferralRewards(uint256 roundId) internal returns (uint256 totalReferralReward) {
+        address[] memory users = roundBettors[roundId];
+        uint256 minBet = minBetAmount;
+        totalReferralReward = 0;
         for (uint256 i = 0; i < users.length; ++i) {
             address user = users[i];
             uint256 userTotalBet = userBetCounts[roundId][user][0] + userBetCounts[roundId][user][1];
@@ -366,12 +399,6 @@ contract BitcoinOddEvenBettingPool is
                     vault.unlockBet(referrer, refReward);
                 }
             }
-        }
-        // 3. The remaining pool is collected as platform service fee
-        uint256 platformFee = totalPool - winnerReward - totalReferralReward;
-        if (platformFee > 0) {
-            vault.unlockBet(owner(), platformFee);
-            totalPlatformFees += platformFee;
         }
     }
 
