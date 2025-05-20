@@ -91,13 +91,9 @@ contract BitcoinPricePredictionPool is
      * @return timestamp Timestamp of the price.
      */
     function getLatestBTCPrice() external view returns (uint256 price, uint256 timestamp) {
-        (, int256 answer,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
-        require(block.timestamp >= updatedAt, "oracle time in future");
-        if (answer <= 0) revert Errors.InvalidPriceFeed();
-        if (block.timestamp > updatedAt + 3600) {
-            revert Errors.StalePrice();
-        }
-        return (uint256(answer), updatedAt);
+        (, int256 _price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
+        _checkPriceFeed(_price, updatedAt);
+        return (uint256(_price), updatedAt);
     }
 
     /**
