@@ -12,6 +12,7 @@
       "forge-std/=lib/forge-std/src/",
       "openzeppelin-contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/",
       "openzeppelin-contracts/=lib/openzeppelin-contracts/"
-    ]]
+    ]],
+     "max-states-count": ["warn", 25]
   }
 }

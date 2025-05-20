@@ -114,8 +114,8 @@ contract BitcoinPricePredictionPool is
      */
     function _startNewRound() internal override {
         if (currentRoundId > 0) {
-            Round storage lastRound = rounds[currentRoundId];
-            _checkLastRoundSettled(lastRound.base);
+            BaseRound memory lastBaseRound = rounds[currentRoundId].base;
+            _checkLastRoundSettled(lastBaseRound);
         }
 
         currentRoundId++;
@@ -177,8 +177,8 @@ contract BitcoinPricePredictionPool is
         validReferrer(_referrer)
         validBets(_bets)
     {
-        Round storage round = rounds[currentRoundId];
-        _checkBettingRoundActive(round.base);
+        BaseRound storage baseRound = rounds[currentRoundId].base;
+        _checkBettingRoundActive(baseRound);
 
         // Handle referrer logic
         address fixedReferrer = _getAndBindReferrer(msg.sender, _referrer);
@@ -212,7 +212,7 @@ contract BitcoinPricePredictionPool is
             }
         }
 
-        round.base.totalBetCounts += totalBetCounts;
+        baseRound.totalBetCounts += totalBetCounts;
         _updateUserStatsAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
 
         uint256 totalAmount = totalBetCounts * minBetAmount;
@@ -226,10 +226,13 @@ contract BitcoinPricePredictionPool is
      * @param _originBtcPrice The result price (Decimals).
      */
     function _processRoundResult(uint256 _roundId, uint256 _originBtcPrice) internal {
+        Round storage round = rounds[_roundId];
+        _checkRoundRevealable(round.base);
+
         uint256 _resultBtcPrice = getResultBtcPrice(_originBtcPrice);
         // Get the list of all bettors for this round
         uint256 winnerTotalCounts = 0;
-        address[] storage bettors = roundBettors[_roundId];
+        address[] memory bettors = roundBettors[_roundId];
         uint256 bettorsLength = bettors.length; // Cache length for gas saving
         // Use unchecked for gas optimization (safe if userBetCounts are reasonable)
         unchecked {
@@ -238,13 +241,15 @@ contract BitcoinPricePredictionPool is
             }
         }
 
-        Round storage round = rounds[_roundId];
         round.base.winnerTotalCounts = winnerTotalCounts;
         round.base.resultBtcPrice = _resultBtcPrice;
+        round.base.resultTime = block.timestamp;
+        round.base.status = RoundStatus.RESULTED;
 
         if (round.isLastRound && round.isClosestMode) {
             _findClosestPrediction(_roundId, _resultBtcPrice);
         }
+        console.log("Round %s, Result %s, Winner %s", _roundId, _resultBtcPrice, winnerTotalCounts);
 
         emit RoundResulted(_roundId, _originBtcPrice, _resultBtcPrice, winnerTotalCounts);
     }
@@ -262,11 +267,6 @@ contract BitcoinPricePredictionPool is
      */
 
     function submitRoundResult(uint256 _roundId, uint256 _originBtcPrice) external onlyOwner whenNotPaused {
-        Round storage round = rounds[_roundId];
-        _checkRoundRevealable(round.base);
-
-        round.base.resultTime = block.timestamp;
-        round.base.status = RoundStatus.RESULTED;
         _processRoundResult(_roundId, _originBtcPrice);
         _settleRound(_roundId);
     }
@@ -279,13 +279,8 @@ contract BitcoinPricePredictionPool is
      * @param _roundId The round to submit price for.
      */
     function _revealAndSettle(uint256 _roundId) internal override {
-        Round storage round = rounds[_roundId];
-        // Validate round status and result time
-        _checkRoundRevealable(round.base);
         (, int256 price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
-        // Validate price and freshness
         _checkPriceFeed(price, updatedAt);
-        round.base.status = RoundStatus.RESULTED;
 
         // Process winners, closest prediction and emit event
         _processRoundResult(_roundId, uint256(price));
@@ -329,8 +324,8 @@ contract BitcoinPricePredictionPool is
         uint256 closestDiff = type(uint256).max;
         uint256 closestPredictedPrice = 0;
 
-        address[] storage bettors = roundBettors[_roundId];
-        uint256[] storage priceList = roundbetValueList[_roundId];
+        address[] memory bettors = roundBettors[_roundId];
+        uint256[] memory priceList = roundbetValueList[_roundId];
         for (uint256 i = 0; i < bettors.length; i++) {
             address bettor = bettors[i];
             for (uint256 j = 0; j < priceList.length; j++) {
@@ -603,18 +598,18 @@ contract BitcoinPricePredictionPool is
             bool isClosestMode
         )
     {
-        Round storage round = rounds[roundId];
-        BaseRound storage base = round.base;
+        Round memory round = rounds[roundId];
+        BaseRound memory baseRound = round.base;
         return (
-            base.id,
-            base.startTime,
-            base.endBettingTime,
-            base.resultTime,
-            base.settleTime,
-            base.resultBtcPrice,
-            base.totalBetCounts,
-            base.winnerTotalCounts,
-            uint8(base.status),
+            baseRound.id,
+            baseRound.startTime,
+            baseRound.endBettingTime,
+            baseRound.resultTime,
+            baseRound.settleTime,
+            baseRound.resultBtcPrice,
+            baseRound.totalBetCounts,
+            baseRound.winnerTotalCounts,
+            uint8(baseRound.status),
             round.isLastRound,
             round.isClosestMode
         );
@@ -639,10 +634,10 @@ contract BitcoinPricePredictionPool is
             uint8 status
         )
     {
-        Round storage round = rounds[currentRoundId];
+        BaseRound memory baseRound = rounds[currentRoundId].base;
 
         // Calculate total pool (initial pool + current round bets)
-        totalPool = currentInitialPoolAmount + round.base.totalBetCounts * minBetAmount;
+        totalPool = currentInitialPoolAmount + baseRound.totalBetCounts * minBetAmount;
 
         // Calculate total winner reward (WINNER_PERCENTAGE% of the pool)
         winnerRewardTotal = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
@@ -650,7 +645,7 @@ contract BitcoinPricePredictionPool is
         // Calculate winner referral reward
         winnerReferralReward = (totalPool * WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
 
-        return (currentRoundId, totalPool, winnerRewardTotal, winnerReferralReward, uint8(round.base.status));
+        return (currentRoundId, totalPool, winnerRewardTotal, winnerReferralReward, uint8(baseRound.status));
     }
 
     /**
@@ -660,7 +655,7 @@ contract BitcoinPricePredictionPool is
      * @return Number of bettors.
      */
     function getPriceBettorCount(uint256 _roundId, uint256 _price) external view returns (uint256) {
-        address[] storage bettors = roundBettors[_roundId];
+        address[] memory bettors = roundBettors[_roundId];
         uint256 count = 0;
         for (uint256 i = 0; i < bettors.length; i++) {
             if (userBetCounts[_roundId][bettors[i]][_price] > 0) {
@@ -683,8 +678,8 @@ contract BitcoinPricePredictionPool is
         override
         returns (bool upkeepNeeded, bytes memory performData)
     {
-        Round storage round = rounds[currentRoundId];
-        return _checkAction(round.base);
+        BaseRound memory baseRound = rounds[currentRoundId].base;
+        return _checkAction(baseRound);
     }
 
     /**

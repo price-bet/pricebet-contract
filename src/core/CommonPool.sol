@@ -336,10 +336,10 @@ abstract contract CommonPool is
     }
 
     // ---------------------- Internal/Modifier Logic ----------------------
-    /// @notice Checks if a round is active for betting (internal version, storage parameter).
+    /// @notice Checks if a round is active for betting (internal version, memory parameter).
     /// @dev Reverts with custom errors if not active.
-    /// @param base The BaseRound struct in storage to check.
-    function _checkBettingRoundActive(BaseRound storage base) internal view {
+    /// @param base The BaseRound struct in memory to check.
+    function _checkBettingRoundActive(BaseRound memory base) internal view {
         if (block.timestamp < base.startTime) {
             revert Errors.BettingNotStarted();
         }
@@ -354,9 +354,9 @@ abstract contract CommonPool is
     /**
      * @notice Checks whether the round can be locked.
      * @dev Reverts if the round status is not BETTING or if the current timestamp is less than the round's endBettingTime.
-     * @param base The round to check (storage pointer).
+     * @param base The round to check (memory pointer).
      */
-    function _checkRoundCanLock(BaseRound storage base) internal view {
+    function _checkRoundCanLock(BaseRound memory base) internal view {
         if (base.status != RoundStatus.BETTING) {
             revert Errors.RoundNotInBettingStatus();
         }
@@ -368,9 +368,9 @@ abstract contract CommonPool is
     /**
      * @notice Checks if a round is eligible for result reveal.
      * @dev Reverts if the round is not in LOCKED status or resultTime not reached.
-     * @param base The round storage reference.
+     * @param base The round memory reference.
      */
-    function _checkRoundRevealable(BaseRound storage base) internal view {
+    function _checkRoundRevealable(BaseRound memory base) internal view {
         if (base.status != RoundStatus.LOCKED) {
             revert Errors.RoundNotLocked();
         }
@@ -382,9 +382,9 @@ abstract contract CommonPool is
     /**
      * @notice Checks if the round is in RESULTED status.
      * @dev Reverts with custom errors if conditions are not met.
-     * @param base The round storage reference to check.
+     * @param base The round memory reference to check.
      */
-    function _revertIfNotResulted(BaseRound storage base) internal view {
+    function _revertIfNotResulted(BaseRound memory base) internal pure {
         if (base.status != RoundStatus.RESULTED) {
             revert Errors.NotResulted();
         }
@@ -394,7 +394,7 @@ abstract contract CommonPool is
      * @dev Checks if the previous round has been settled or its settle time has passed.
      *      Reverts with PreviousRoundNotFinished if the previous round is not finished.
      */
-    function _checkLastRoundSettled(BaseRound storage base) internal view {
+    function _checkLastRoundSettled(BaseRound memory base) internal view {
         if (base.status != RoundStatus.SETTLED && block.timestamp <= base.settleTime) {
             revert Errors.PreviousRoundNotSettled();
         }
@@ -489,11 +489,11 @@ abstract contract CommonPool is
     /**
      * @notice Checks the current round status and determines if upkeep is needed.
      * @dev Returns a tuple indicating whether upkeep is needed and the encoded action data.
-     * @param base The storage reference to the round base information.
+     * @param base The memory reference to the round base information.
      * @return upkeepNeeded True if an upkeep action should be performed, false otherwise.
      * @return performData The encoded action and current round id for the keeper.
      */
-    function _checkAction(BaseRound storage base) internal view returns (bool upkeepNeeded, bytes memory performData) {
+    function _checkAction(BaseRound memory base) internal view returns (bool upkeepNeeded, bytes memory performData) {
         if (base.status == RoundStatus.BETTING && block.timestamp >= base.endBettingTime) {
             return (true, abi.encode(uint8(Action.LOCK), currentRoundId));
         }
