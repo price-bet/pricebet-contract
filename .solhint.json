@@ -1,17 +1,33 @@
 {
   "extends": "solhint:recommended",
   "rules": {
-    "compiler-version": ["error", "^0.8.0"],
-    "func-visibility": ["warn", { "ignoreConstructors": true }],
+    "compiler-version": [
+      "error",
+      "^0.8.0"
+    ],
+    "func-visibility": [
+      "warn",
+      {
+        "ignoreConstructors": true
+      }
+    ],
     "no-empty-blocks": "warn",
     "not-rely-on-time": "off",
     "avoid-low-level-calls": "warn",
-    "import-remapping": ["error", [
-      "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/",
-      "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
-      "forge-std/=lib/forge-std/src/",
-      "openzeppelin-contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/",
-      "openzeppelin-contracts/=lib/openzeppelin-contracts/"
-    ]]
+    "import-remapping": [
+      "error",
+      [
+        "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/",
+        "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+        "forge-std/=lib/forge-std/src/",
+        "openzeppelin-contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/",
+        "openzeppelin-contracts/=lib/openzeppelin-contracts/",
+        "@chainlink/contracts/=lib/chainlink/contracts/"
+      ]
+    ],
+    "max-states-count": [
+      "warn",
+      25
+    ]
   }
 }

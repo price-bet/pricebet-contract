@@ -121,9 +121,9 @@ contract BitcoinOddEvenBettingPool is
      * @param _roundId The round to lock
      */
     function _lockRound(uint256 _roundId) internal override {
-        Round storage round = rounds[_roundId];
-        _checkRoundCanLock(round.base);
-        round.base.status = RoundStatus.LOCKED;
+        BaseRound storage baseRound = rounds[_roundId].base;
+        _checkRoundCanLock(baseRound);
+        baseRound.status = RoundStatus.LOCKED;
         emit RoundLocked(currentRoundId, block.timestamp);
     }
 
@@ -280,15 +280,15 @@ contract BitcoinOddEvenBettingPool is
      * @param _roundId The round to settle.
      */
     function _settleRound(uint256 _roundId) internal {
-        Round storage round = rounds[_roundId];
-        _revertIfNotResulted(round.base);
-        round.base.status = RoundStatus.SETTLED;
-        round.base.settleTime = block.timestamp;
+        BaseRound storage baseRound = rounds[_roundId].base;
+        _revertIfNotResulted(baseRound);
+        baseRound.status = RoundStatus.SETTLED;
+        baseRound.settleTime = block.timestamp;
 
         // Calculate and distribute rewards
         _distributeRewards(_roundId);
 
-        emit RoundSettled(_roundId, round.base.totalBetCounts, totalPlatformFees);
+        emit RoundSettled(_roundId, baseRound.totalBetCounts, totalPlatformFees);
     }
 
     /**
@@ -399,7 +399,7 @@ contract BitcoinOddEvenBettingPool is
             uint8 status
         )
     {
-        Round storage round = rounds[currentRoundId];
+        Round memory round = rounds[currentRoundId];
 
         uint256 totalBetCounts = round.base.totalBetCounts;
         uint256 oddTotalCounts = round.oddTotalCounts;
@@ -469,8 +469,8 @@ contract BitcoinOddEvenBettingPool is
             uint8 result
         )
     {
-        Round storage round = rounds[_roundId];
-        BaseRound storage base = round.base;
+        Round memory round = rounds[_roundId];
+        BaseRound memory base = round.base;
         return (
             base.id,
             base.startTime,
@@ -537,8 +537,8 @@ contract BitcoinOddEvenBettingPool is
         override
         returns (bool upkeepNeeded, bytes memory performData)
     {
-        Round storage round = rounds[currentRoundId];
-        return _checkAction(round.base);
+        BaseRound memory baseRound = rounds[currentRoundId].base;
+        return _checkAction(baseRound);
     }
 
     /**

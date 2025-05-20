@@ -5,7 +5,7 @@ import "forge-std/Test.sol";
 import "../src/core/Vault.sol";
 import "../src/core/BitcoinPricePredictionPool.sol";
 import "../src/libraries/Errors.sol";
-import {BitcoinPricePredictionPoolStorage} from "../src/storage/BitcoinPricePredictionPoolStorage.sol";
+import "../src/storage/BitcoinPricePredictionPoolStorage.sol";
 import {CommonStorage} from "../src/storage/CommonStorage.sol";
 import "./mocks/MockUSDT.sol";
 import "./mocks/MockOracle.sol";
@@ -635,7 +635,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
 
         // 2. Move time to resultTime, should trigger REVEAL_SETTLE
         vm.warp(resultTime + 1);
-        mockOracle.setAnswer(888888);
+        mockOracle.setAnswer(888888e7);
 
         (needed, data) = pool.checkUpkeep("");
         (actionType, roundId) = abi.decode(data, (uint8, uint256));
@@ -681,11 +681,11 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
             pool.performUpkeep(data);
             // Move to resultTime and REVEAL_SETTLE
             vm.warp(resultTime + 1);
-            mockOracle.setAnswer(int256(8000000 + i));
+            mockOracle.setAnswer(int256(80000e8 + i));
             (needed, data) = pool.checkUpkeep("");
             pool.performUpkeep(data);
             // Move to settleTime and START_NEXT
-            vm.warp(settleTime + 1);
+            vm.warp(settleTime + 10);
             (needed, data) = pool.checkUpkeep("");
             pool.performUpkeep(data);
             // Check new round id
@@ -711,7 +711,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         pool.performUpkeep(data);
         // Move to resultTime and REVEAL_SETTLE
         vm.warp(resultTime + 1);
-        mockOracle.setAnswer(9000000);
+        mockOracle.setAnswer(9000000e6);
         data = abi.encode(uint8(Action.REVEAL_SETTLE), pool.currentRoundId());
         vm.expectEmit(true, false, false, true);
         emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.REVEAL_SETTLE));
