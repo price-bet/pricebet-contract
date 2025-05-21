@@ -230,10 +230,6 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         Bet[] memory userBets = pool.getUserBets(1, user1);
 
         assertEq(userBets.length, 2, "User should have 2 bets recorded");
-
-        // Check totalReferrals for referrer
-        (,,, uint256 totalReferrals,) = pool.getUserStats(referrer);
-        assertEq(totalReferrals, 1, "Referrer should have 1 referral after user's first bet");
     }
 
     /**

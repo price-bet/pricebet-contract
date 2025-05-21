@@ -209,7 +209,7 @@ contract BitcoinPricePredictionPool is
         }
 
         baseRound.totalBetCounts += totalBetCounts;
-        _updateUserStatsAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
+        _updateuserProfilesAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
 
         uint256 totalAmount = totalBetCounts * minBetAmount;
         vault.deposit(msg.sender, totalAmount);
@@ -393,11 +393,12 @@ contract BitcoinPricePredictionPool is
             winnerTotalReward = (pool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
             winnerRewardEach = winnerTotalReward / winnerCount;
             for (uint256 i = 0; i < winnerCount; i++) {
-                userRewards[winners[i]].pendingRewards += winnerRewardEach;
-                userRewards[winners[i]].winnerReward += winnerRewardEach;
+                userProfiles[winners[i]].pendingRewards += winnerRewardEach;
+                userProfiles[winners[i]].winnerReward += winnerRewardEach;
+                userProfiles[winners[i]].totalWins += 1;
+
                 vault.unlockBet(winners[i], winnerRewardEach);
                 // Update user statistics for wins
-                userStats[winners[i]].totalWins += 1;
                 emit RewardBooked(_roundId, winners[i], winnerRewardEach, "Winner");
             }
         }
@@ -430,8 +431,8 @@ contract BitcoinPricePredictionPool is
                 if (!alreadyPaid) {
                     // Calculate winner referral reward (5% of pool)
                     uint256 refReward = (pool * WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-                    userRewards[referrer].pendingRewards += refReward;
-                    userRewards[referrer].winnerReferralReward += refReward;
+                    userProfiles[referrer].pendingRewards += refReward;
+                    userProfiles[referrer].winnerReferralReward += refReward;
                     vault.unlockBet(referrer, refReward);
                     totalWinnerRefReward += refReward;
                     emit RewardBooked(_roundId, referrer, refReward, "WinnerReferral");
@@ -470,8 +471,8 @@ contract BitcoinPricePredictionPool is
             address ref = refAddrList[i];
             uint256 refReward = (refBetSum[ref] * referralBetPercentage) / PERCENTAGE_DENOMINATOR;
             if (refReward > 0) {
-                userRewards[ref].pendingRewards += refReward;
-                userRewards[ref].referralBetReward += refReward;
+                userProfiles[ref].pendingRewards += refReward;
+                userProfiles[ref].referralBetReward += refReward;
                 vault.unlockBet(ref, refReward);
 
                 totalReferralRewards += refReward;
@@ -507,7 +508,7 @@ contract BitcoinPricePredictionPool is
                     uint256 price = roundbetValueList[_roundId][j];
                     lossTotal += userBetCounts[_roundId][bettor][price];
                 }
-                userStats[bettor].totalLosses += lossTotal;
+                userProfiles[bettor].totalLosses += lossTotal;
             }
         }
 
@@ -515,7 +516,6 @@ contract BitcoinPricePredictionPool is
         if (round.isLastRound) {
             vault.unlockBet(owner(), currentInitialPoolAmount);
             totalPlatformFees = currentInitialPoolAmount;
-            console.log("Total %s , Cur %s ", totalPlatformFees, currentInitialPoolAmount);
         }
 
         // Mark round as settled

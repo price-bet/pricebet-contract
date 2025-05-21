@@ -48,6 +48,14 @@ interface ICommon {
     function claimPlatformFee(address to) external;
 
     /**
+     * @notice Returns the UserProfile struct for a specific user address.
+     * @dev Provides detailed statistics and rewards information for the given user.
+     * @param user The address of the user whose profile is being queried.
+     * @return profile The UserProfile struct containing the user's rewards and statistics.
+     */
+    function getUserProfiles(address user) external view returns (CommonStorage.UserProfile memory profile);
+
+    /**
      * @notice Returns user's reward info.
      * @param user The address of the user.
      * @return pendingRewards The amount of rewards pending for the user.
@@ -65,26 +73,6 @@ interface ICommon {
             uint256 winnerReward,
             uint256 winnerReferralReward,
             uint256 referralBetReward
-        );
-
-    /**
-     * @dev Get betting and reward statistics for a user.
-     * @param user The address of the user.
-     * @return totalBetCounts Total number of bets.
-     * @return totalWins Total number of winning bets.
-     * @return totalLosses Total number of losing bets.
-     * @return totalReferrals Total number of referral bets.
-     * @return totalReferralRewards Total referral rewards earned.
-     */
-    function getUserStats(address user)
-        external
-        view
-        returns (
-            uint256 totalBetCounts,
-            uint256 totalWins,
-            uint256 totalLosses,
-            uint256 totalReferrals,
-            uint256 totalReferralRewards
         );
 
     /**

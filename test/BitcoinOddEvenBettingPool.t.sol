@@ -430,7 +430,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
     function testSetReferralPercentage() public {
         uint256 newReferralPercentage = 300; // 3%
         vm.prank(owner);
-        pool.setReferralPercentage(newReferralPercentage);
+        pool.setReferralBetPercentage(newReferralPercentage);
         assertEq(pool.referralBetPercentage(), newReferralPercentage);
     }
 
