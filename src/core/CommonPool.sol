@@ -85,27 +85,46 @@ abstract contract CommonPool is
         vault.initialize(underlyingToken, address(this));
         emit VaultCreated(underlyingToken, vault_);
     }
+
+    /**
+     * @notice Ensures that the platform and referral fees are within acceptable limits.
+     * @dev Reverts if the platform fee exceeds 10% or if the sum of platform and referral fees exceeds 10%.
+     * @param _platformFeePercentage The percentage fee taken by the platform (in basis points, where 1000 = 10%).
+     * @param _referralPercentage The percentage fee allocated for referrals (in basis points, where 1000 = 10%).
+     */
+    modifier validFees(uint256 _platformFeePercentage, uint256 _referralPercentage) {
+        if (_platformFeePercentage > 1000) {
+            revert Errors.FeeTooHigh(_platformFeePercentage, 1000);
+        }
+        if (_platformFeePercentage + _referralPercentage > 1000) {
+            revert Errors.TotalFeesTooHigh(_platformFeePercentage, _referralPercentage, 1000);
+        }
+        _;
+    }
+
     /**
      * @notice Set platform fee percentage.
      * @param _percentage New platform fee percentage.
      */
-
     function setPlatformFeePercentage(uint256 _percentage) external onlyOwner whenNotPaused {
-        require(_percentage <= 3000, "Percentage cannot exceed 30%");
         uint256 oldPercentage = platformFeePercentage;
         platformFeePercentage = _percentage;
         emit PlatformFeePercentageUpdated(oldPercentage, _percentage);
     }
+
     /**
      * @notice Set referral bet reward percentage.
-     * @param _percentage New referral bet percentage.
+     * @param _referralPercentage New referral bet percentage.
      */
-
-    function setReferralBetPercentage(uint256 _percentage) external onlyOwner whenNotPaused {
-        require(_percentage <= 1000, "Percentage cannot exceed 10%");
+    function setReferralBetPercentage(uint256 _referralPercentage)
+        external
+        validFees(platformFeePercentage, _referralPercentage)
+        onlyOwner
+        whenNotPaused
+    {
         uint256 oldPercentage = referralBetPercentage;
-        referralBetPercentage = _percentage;
-        emit ReferralPercentageUpdated(oldPercentage, _percentage);
+        referralBetPercentage = _referralPercentage;
+        emit ReferralPercentageUpdated(oldPercentage, _referralPercentage);
     }
     /**
      * @notice Set minimum bet amount.
@@ -119,24 +138,13 @@ abstract contract CommonPool is
 
     // ---------------------- User Query Functions ----------------------
     /**
-     * @notice Get comprehensive statistics for a user.
-     * @param user User address.
+     * @notice Returns the UserProfile struct for a specific user address.
+     * @dev Provides detailed statistics and rewards information for the given user.
+     * @param user The address of the user whose profile is being queried.
+     * @return profile The UserProfile struct containing the user's rewards and statistics.
      */
-    function getUserStats(address user)
-        external
-        view
-        override
-        returns (
-            uint256 totalBetCounts,
-            uint256 totalWins,
-            uint256 totalLosses,
-            uint256 totalReferrals,
-            uint256 totalReferralRewards
-        )
-    {
-        UserStats storage stats = userStats[user];
-        return
-            (stats.totalBetCounts, stats.totalWins, stats.totalLosses, stats.totalReferrals, stats.totalReferralRewards);
+    function getUserProfiles(address user) external view returns (UserProfile memory profile) {
+        return userProfiles[user];
     }
 
     /**
@@ -145,7 +153,7 @@ abstract contract CommonPool is
      * @return winRate User's win rate, multiplied by 10000 (e.g. 5000 = 50%).
      */
     function getUserWinRate(address user) external view override returns (uint256 winRate) {
-        UserStats storage stats = userStats[user];
+        UserProfile storage stats = userProfiles[user];
         uint256 totalGames = stats.totalWins + stats.totalLosses;
         if (totalGames == 0) {
             return 0;
@@ -174,7 +182,7 @@ abstract contract CommonPool is
             uint256 referralBetReward
         )
     {
-        UserRewards storage rewards = userRewards[user];
+        UserProfile memory rewards = userProfiles[user];
         return (
             rewards.pendingRewards,
             rewards.claimedRewards,
@@ -196,7 +204,7 @@ abstract contract CommonPool is
         override
         returns (int256 netProfit, int256 profitPercentage)
     {
-        UserStats storage stats = userStats[user];
+        UserProfile memory stats = userProfiles[user];
         uint256 totalBetAmount = stats.totalBetCounts * minBetAmount;
 
         if (totalBetAmount == 0) {
@@ -278,7 +286,7 @@ abstract contract CommonPool is
      */
     function claimRewards(uint256 amount) external virtual nonReentrant whenNotPaused {
         require(amount > 0, "Amount must be greater than 0");
-        UserRewards storage rewards = userRewards[msg.sender];
+        UserProfile storage rewards = userProfiles[msg.sender];
         require(rewards.pendingRewards >= amount, "Insufficient pending rewards");
 
         rewards.pendingRewards -= amount;
@@ -320,10 +328,10 @@ abstract contract CommonPool is
     function getContractRunDays() public view returns (uint256) {
         return (block.timestamp - launchTimestamp) / SECONDS_PER_DAY;
     }
+
     /**
      * @notice Pause the contract (onlyOwner).
      */
-
     function pause() external onlyOwner {
         _pause();
     }
@@ -466,7 +474,6 @@ abstract contract CommonPool is
         // Only bind if user hasn't bound a referrer, and referrer is valid and not self
         if (userReferrers[user] == address(0) && referrer != address(0) && referrer != user) {
             userReferrers[user] = referrer;
-            userStats[referrer].totalReferrals += 1;
         }
         // Always use the recorded referrer (could be zero address)
         fixedReferrer = userReferrers[user];
@@ -478,8 +485,8 @@ abstract contract CommonPool is
      * @param user The user's address.
      * @param totalBetCounts The amount of bets to add to the user's total.
      */
-    function _updateUserStatsAndRoundBettors(uint256 roundId, address user, uint256 totalBetCounts) internal {
-        userStats[user].totalBetCounts += totalBetCounts;
+    function _updateuserProfilesAndRoundBettors(uint256 roundId, address user, uint256 totalBetCounts) internal {
+        userProfiles[user].totalBetCounts += totalBetCounts;
         if (!isBettorInRound[roundId][user]) {
             roundBettors[roundId].push(user);
             isBettorInRound[roundId][user] = true;

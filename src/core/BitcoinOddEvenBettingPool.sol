@@ -33,22 +33,6 @@ contract BitcoinOddEvenBettingPool is
     constructor() {}
 
     /**
-     * @notice Ensures that the platform and referral fees are within acceptable limits.
-     * @dev Reverts if the platform fee exceeds 10% or if the sum of platform and referral fees exceeds 10%.
-     * @param _platformFeePercentage The percentage fee taken by the platform (in basis points, where 1000 = 10%).
-     * @param _referralPercentage The percentage fee allocated for referrals (in basis points, where 1000 = 10%).
-     */
-    modifier validFees(uint256 _platformFeePercentage, uint256 _referralPercentage) {
-        if (_platformFeePercentage > 1000) {
-            revert Errors.FeeTooHigh(_platformFeePercentage, 1000);
-        }
-        if (_platformFeePercentage + _referralPercentage > 1000) {
-            revert Errors.TotalFeesTooHigh(_platformFeePercentage, _referralPercentage, 1000);
-        }
-        _;
-    }
-
-    /**
      * @notice Initializes the contract and sets up the first betting round.
      * @param _owner Address that will be set as the contract owner.
      * @param _usdtToken Address of the USDT token contract.
@@ -184,12 +168,7 @@ contract BitcoinOddEvenBettingPool is
 
         round.oddTotalCounts += oddTotalCounts;
         round.base.totalBetCounts += totalBetCounts;
-        // Register user in roundBettors if first bet this round
-        if (!isBettorInRound[currentRoundId][msg.sender]) {
-            roundBettors[currentRoundId].push(msg.sender);
-            isBettorInRound[currentRoundId][msg.sender] = true;
-        }
-        _updateUserStatsAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
+        _updateuserProfilesAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
 
         emit BetPlaced(currentRoundId, msg.sender, evenTotalCounts, oddTotalCounts, fixedReferrer, block.timestamp);
 
@@ -321,8 +300,7 @@ contract BitcoinOddEvenBettingPool is
                 address user = users[i];
                 uint256 userWinBetCounts = userBetCounts[roundId][user][resultValue];
                 uint256 userLossBetCounts = userBetCounts[roundId][user][1 - resultValue];
-                UserRewards storage reward = userRewards[user];
-                UserStats storage stats = userStats[user];
+                UserProfile storage reward = userProfiles[user];
 
                 // Distribute winner reward if applicable
                 if (userWinBetCounts > 0) {
@@ -330,14 +308,14 @@ contract BitcoinOddEvenBettingPool is
                     if (rewardAmount > 0) {
                         reward.pendingRewards += rewardAmount;
                         reward.winnerReward += rewardAmount;
-                        stats.totalWins += 1;
+                        reward.totalWins += 1;
 
                         vault.unlockBet(user, rewardAmount);
                     }
                 }
                 // Accumulate loss stats only once per user for all losing bets
                 if (userLossBetCounts > 0) {
-                    stats.totalLosses += userLossBetCounts;
+                    reward.totalLosses += userLossBetCounts;
                 }
             }
         } else {
@@ -345,7 +323,7 @@ contract BitcoinOddEvenBettingPool is
             for (uint256 i = 0; i < users.length; ++i) {
                 address user = users[i];
                 uint256 totalLoss = userBetCounts[roundId][user][0] + userBetCounts[roundId][user][1];
-                UserStats storage stats = userStats[user];
+                UserProfile storage stats = userProfiles[user];
                 if (totalLoss > 0) {
                     stats.totalLosses += totalLoss;
                 }
@@ -359,7 +337,7 @@ contract BitcoinOddEvenBettingPool is
             if (referrer != address(0) && userTotalBet > 0) {
                 uint256 refReward = (userTotalBet * minBet * referralBetPercentage) / PERCENTAGE_DENOMINATOR;
                 if (refReward > 0) {
-                    UserRewards storage refRewardStruct = userRewards[referrer];
+                    UserProfile storage refRewardStruct = userProfiles[referrer];
                     refRewardStruct.referralBetReward += refReward;
                     refRewardStruct.pendingRewards += refReward;
                     totalReferralReward += refReward;
@@ -496,21 +474,6 @@ contract BitcoinOddEvenBettingPool is
     }
 
     // ---------------------- Admin Config ----------------------
-    /**
-     * @notice Set the referral reward percentage.
-     * @param _referralPercentage New referral percentage (basis points, 10000 = 100%).
-     */
-    function setReferralPercentage(uint256 _referralPercentage)
-        external
-        validFees(platformFeePercentage, _referralPercentage)
-        onlyOwner
-        whenNotPaused
-    {
-        uint256 oldPercentage = referralBetPercentage;
-        referralBetPercentage = _referralPercentage;
-        emit ReferralPercentageUpdated(oldPercentage, _referralPercentage);
-    }
-
     /**
      * @notice Set the round duration.
      * @param _roundDuration New round duration in seconds.
