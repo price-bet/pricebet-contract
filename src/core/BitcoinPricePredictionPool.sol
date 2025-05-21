@@ -351,6 +351,18 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
+     * @notice Handles platform fee unlocking for the last round if applicable.
+     * @dev Unlocks the current initial pool amount to the owner and records it as total platform fees.
+     * @param round The round struct to check if it's the last round.
+     */
+    function _handleLastRoundPlatformFee(Round memory round) internal {
+        if (round.isLastRound) {
+            vault.unlockBet(owner(), currentInitialPoolAmount);
+            totalPlatformFees = currentInitialPoolAmount;
+        }
+    }
+
+    /**
      * @notice Settle a betting round, distribute rewards, handle referrals and platform fees.
      * @dev
      * - Handles winner, winner referrer, bet referrer, and platform fee logic in a single pass.
@@ -363,12 +375,7 @@ contract BitcoinPricePredictionPool is
         _revertIfNotResulted(round.base);
         // If no bets, only update status and handle last round logic
         if (round.base.totalBetCounts == 0) {
-            // Handle platform fee for the last round, if applicable
-            if (round.isLastRound) {
-                vault.unlockBet(owner(), currentInitialPoolAmount);
-                totalPlatformFees = currentInitialPoolAmount;
-            }
-            // Always mark the round as settled to prevent duplicate settlement
+            _handleLastRoundPlatformFee(round);
             round.base.status = RoundStatus.SETTLED;
             return;
         }
@@ -459,7 +466,6 @@ contract BitcoinPricePredictionPool is
         }
 
         // Bet Referral Rewards
-
         uint256 totalReferralRewards = 0;
         if (uniqueBetRefCount > 0) {
             for (uint256 i = 0; i < uniqueBetRefCount; i++) {
@@ -498,14 +504,9 @@ contract BitcoinPricePredictionPool is
             }
         }
 
-        // Last Round Platform Fee Unlock
-        if (round.isLastRound) {
-            vault.unlockBet(owner(), currentInitialPoolAmount);
-            totalPlatformFees = currentInitialPoolAmount;
-        }
-
-        // Mark round as settled
+        _handleLastRoundPlatformFee(round);
         round.base.status = RoundStatus.SETTLED;
+
         // Clear temporary mappings
         for (uint256 i = 0; i < bettorsLen; i++) {
             winnerReferrerPaid[bettors[i]] = false;
