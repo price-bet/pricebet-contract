@@ -51,15 +51,26 @@ contract CommonStorage {
     }
 
     /**
-     * @notice Struct for tracking user rewards.
-     * @dev Tracks winner, referral, and pending/claimed rewards.
+     * @notice Struct that combines user rewards and statistics for the betting platform.
+     * @dev Tracks both accumulated rewards and user performance metrics.
      */
-    struct UserRewards {
+    struct UserProfile {
+        /// @notice Total rewards earned by the user as a winner.
         uint256 winnerReward;
+        /// @notice Total rewards earned by the user for referring winners.
         uint256 winnerReferralReward;
+        /// @notice Total rewards earned by the user for referring bettors.
         uint256 referralBetReward;
+        /// @notice Rewards pending to be claimed by the user.
         uint256 pendingRewards;
+        /// @notice Rewards already claimed by the user.
         uint256 claimedRewards;
+        /// @notice Total number of bets placed by the user.
+        uint256 totalBetCounts;
+        /// @notice Total number of wins by the user.
+        uint256 totalWins;
+        /// @notice Total number of losses by the user.
+        uint256 totalLosses;
     }
 
     /**
@@ -69,18 +80,6 @@ contract CommonStorage {
     struct Bet {
         uint256 betCounts;
         uint256 betValue;
-    }
-
-    /**
-     * @notice Struct for user statistics.
-     * @dev Tracks history and performance.
-     */
-    struct UserStats {
-        uint256 totalBetCounts;
-        uint256 totalWins;
-        uint256 totalLosses;
-        uint256 totalReferrals;
-        uint256 totalReferralRewards;
     }
 
     // ---------------------- Constants ----------------------
@@ -137,15 +136,11 @@ contract CommonStorage {
     uint256 public totalPlatformFees;
 
     // ---------------------- Mappings ----------------------
-
-    /// @notice User address => UserRewards struct.
-    mapping(address => UserRewards) public userRewards;
-
     /// @notice User address => their referrer address.
     mapping(address => address) public userReferrers;
 
-    /// @notice User address => UserStats struct.
-    mapping(address => UserStats) public userStats;
+    /// @notice User address => UserProfile struct.
+    mapping(address => UserProfile) public userProfiles;
 
     /// @notice roundId => array of bettor addresses.
     mapping(uint256 => address[]) public roundBettors;
