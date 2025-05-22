@@ -7,6 +7,7 @@ import "../src/core/BitcoinOddEvenBettingPool.sol";
 import {Errors} from "../src/libraries/Errors.sol";
 import "./mocks/MockUSDT.sol";
 import "./mocks/MockOracle.sol";
+import {MockChainlinkAggregator} from "./mocks/MockChainlinkAggregator.sol";
 import {BitcoinOddEvenBettingPoolStorage} from "../src/storage/BitcoinOddEvenBettingPoolStorage.sol";
 import {CommonStorage} from "../src/storage/CommonStorage.sol";
 
@@ -21,6 +22,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
     BitcoinOddEvenBettingPool public pool;
     MockUSDT public mockUSDT;
     MockOracle public mockOracle;
+    MockChainlinkAggregator public btcPriceFeed_mock;
     // Test accounts
 
     address public owner = address(1);
@@ -31,10 +33,12 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
     address public referrer = address(5);
 
     // Constants for testing
+    uint256 public constant MIN_BET_AMOUNT = 100;
     uint256 public constant PLATFORM_FEE_PERCENTAGE = 500; // 5%
     uint256 public constant REFERRAL_PERCENTAGE = 500; // 5%
     uint256 public constant SMALL_BET_AMOUNT = 5 * 10 ** 6; // 5 USDT
     uint256 public constant LARGE_BET_AMOUNT = 100 * 10 ** 6; // 100 USDT
+
 
     /**
      * @notice Sets up the test environment before each test.
@@ -55,6 +59,10 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         // Deploy MockOracle
         mockOracle = new MockOracle();
         pool = new BitcoinOddEvenBettingPool();
+
+        // Deploy mock contracts
+        btcPriceFeed_mock = new MockChainlinkAggregator(8);
+
         // Mint USDT to owner for pool initialization
         mockUSDT.mint(owner, 10000 * 10 ** 6);
         // Initialize Vault with mockUSDT and pool as poolManager
@@ -307,6 +315,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         uint256 bitcoinPrice = 12345 * 10 ** 2;
         vm.prank(owner);
         pool.submitRoundResult(1, bitcoinPrice);
+        pool.settleRound(1);
 
         (,,,,,,,, uint8 status,,) = pool.getRoundInfo(1);
         assertEq(status, 3); // SETTLED = 3
@@ -353,6 +362,41 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         (uint256 pendingRewardsAfter, uint256 claimedRewardsAfter,,,) = pool.getUserRewards(user1);
         assertEq(pendingRewardsAfter, 0);
         assertEq(claimedRewardsAfter, winnerReward);
+    }
+
+    // ---------------------- Reward Claiming Tests ----------------------
+    function test_ClaimRewards() public {
+        // Place bets
+        vm.startPrank(user1);
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0}); // EVEN
+        pool.placeBets(bets, address(0));
+        vm.stopPrank();
+        
+        // Complete round with even result
+        vm.warp(block.timestamp + 5 minutes);
+        vm.startPrank(owner);
+        pool.lockRound();
+        btcPriceFeed_mock.setPrice(50000 * 1e8); // Even number
+        vm.warp(block.timestamp + 20 minutes);
+        pool.submitRoundResult(1, 50000 * 1e8);
+        pool.settleRound(1);
+        vm.stopPrank();
+        
+        // Verify round is in SETTLED state
+        (,,,, uint256 settleTime,,,,,,) = pool.getRoundInfo(1);
+        assertEq(settleTime, block.timestamp, "Settle time should be current timestamp");
+        
+        pool.settleRound(1);
+        vm.stopPrank();
+        
+        // Claim rewards
+        vm.startPrank(user1);
+        uint256 balanceBefore = mockUSDT.balanceOf(user1);
+        (uint256 pendingRewards,,,,) = pool.getUserRewards(user1);
+        pool.claimRewards(pendingRewards);
+        uint256 balanceAfter = mockUSDT.balanceOf(user1);
+        assertGt(balanceAfter, balanceBefore);
     }
 
     /**
@@ -523,6 +567,49 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         assertEq(totalBetCounts, 0);
     }
 
+     // ---------------------- Multiple Rounds Tests ----------------------
+    function test_MultipleRounds() public {
+        // First round
+        vm.startPrank(user1);
+        CommonStorage.Bet[] memory bets = new CommonStorage.Bet[](1);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 0});
+        pool.placeBets(bets, address(0));
+        vm.stopPrank();
+        
+        // Complete first round
+        vm.warp(block.timestamp + 5 minutes);
+        vm.startPrank(owner);
+        pool.lockRound();
+        btcPriceFeed_mock.setPrice(50000 * 1e8);
+        vm.warp(block.timestamp + 20 minutes);
+        pool.submitRoundResult(1, 50000 * 1e8);
+        pool.settleRound(1);
+        vm.stopPrank();
+        
+        // Verify round is in SETTLED state
+        (,,,,,,,, uint8 status,,) = pool.getRoundInfo(1);
+        assertEq(status, 3); // SETTLED = 3
+        
+        pool.settleRound(1);
+        
+        // Start new round
+        pool.startNewRound();
+        assertEq(pool.currentRoundId(), 2);
+        vm.stopPrank();
+        
+        // Place bet in new round
+        vm.startPrank(user2);
+        bets[0] = CommonStorage.Bet({betCounts: 1, betValue: 1});
+        pool.placeBets(bets, address(0));
+        vm.stopPrank();
+        
+        // Verify new round state
+        (uint256 id,,,,,,,uint256 totalBetCounts,,uint256 oddTotalCounts,) = pool.getRoundInfo(2);
+        assertEq(id, 2);
+        assertEq(oddTotalCounts, 1);
+        assertEq(totalBetCounts, 1);
+    }
+
     /**
      * @dev Tests digit sum calculation for various Bitcoin prices and verifies result type.
      */
@@ -671,6 +758,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
 
         vm.startPrank(owner);
         pool.submitRoundResult(pool.currentRoundId(), btcPrice);
+        pool.settleRound(1);
         vm.stopPrank();
         (,,,,, uint256 resultBtcPrice,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         assertEq(resultBtcPrice, btcPrice, "BTC price should be recorded in the round");
