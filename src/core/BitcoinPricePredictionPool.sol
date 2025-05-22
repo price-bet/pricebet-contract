@@ -28,15 +28,6 @@ contract BitcoinPricePredictionPool is
     CommonPool,
     AutomationCompatibleInterface
 {
-    /// @notice Minimum time between price updates.
-    uint256 public constant PRICE_UPDATE_INTERVAL = 5 minutes;
-    /// @notice Last price update timestamp.
-    uint256 public lastPriceUpdateTime;
-
-    // Temporary arrays to store unique referrers, clear data after use
-    /// @notice Mapping to accumulate total referred bet amount for each referrer
-    mapping(address => uint256) private refBetSum;
-
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {}
 
