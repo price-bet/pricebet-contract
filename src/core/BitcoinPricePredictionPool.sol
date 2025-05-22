@@ -208,7 +208,7 @@ contract BitcoinPricePredictionPool is
         }
 
         baseRound.totalBetCounts += totalBetCounts;
-        _updateuserProfilesAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
+        _updateUserProfilesAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
 
         uint256 totalAmount = totalBetCounts * minBetAmount;
         vault.deposit(msg.sender, totalAmount);
@@ -244,10 +244,10 @@ contract BitcoinPricePredictionPool is
         if (round.isLastRound && round.isClosestMode) {
             _findClosestPrediction(_roundId, _resultBtcPrice);
         }
-        console.log("Round %s, Result %s, Winner %s", _roundId, _resultBtcPrice, winnerTotalCounts);
 
         emit RoundResulted(_roundId, _originBtcPrice, _resultBtcPrice, winnerTotalCounts);
     }
+
     /**
      * @notice Submit the result of a round (only callable by owner).
      * @dev
@@ -260,7 +260,6 @@ contract BitcoinPricePredictionPool is
      * @param _roundId The ID of the round to submit the result for.
      * @param _originBtcPrice The origin price (integer, 8 decimals).
      */
-
     function submitRoundResult(uint256 _roundId, uint256 _originBtcPrice) external onlyOwner whenNotPaused {
         _processRoundResult(_roundId, _originBtcPrice);
         _settleRound(_roundId);
@@ -342,7 +341,7 @@ contract BitcoinPricePredictionPool is
 
     /**
      * @notice Settle and distribute rewards for a round according to Pool 1 scheme.
-     *         All rewards are unlocked in the Vault via unlockBet. external
+     *         All rewards are unlocked in the Vault via unlockBet.
      *         Platform fee is recorded and can be rolled over to the next round as the base pool.
      * @param _roundId The round to settle and record rewards for.
      */
@@ -363,156 +362,109 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Settle a betting round, distribute rewards, handle referrals and platform fees.
-     * @dev
-     * - Handles winner, winner referrer, bet referrer, and platform fee logic in a single pass.
-     * - Avoids redundant loops and uses mappings for uniqueness checks.
-     * - Updates user statistics for wins and losses.
-     * @param _roundId The ID of the round to settle.
+     * @notice Settles a round and distributes rewards
+     * @param _roundId The ID of the round to settle
      */
     function _settleRound(uint256 _roundId) internal {
-        Round storage round = rounds[_roundId];
+        // Cache round in memory to reduce SLOAD operations
+        Round storage roundStorage = rounds[_roundId];
+        Round memory round = roundStorage;
         _revertIfNotResulted(round.base);
         // If no bets, only update status and handle last round logic
         if (round.base.totalBetCounts == 0) {
             _handleLastRoundPlatformFee(round);
-            round.base.status = RoundStatus.SETTLED;
+            roundStorage.base.status = RoundStatus.SETTLED;
+            emit RoundSettled(_roundId, 0, 0);
             return;
         }
 
+        // Cache frequently accessed storage variables
+        uint256 winnerTotalCounts = round.base.winnerTotalCounts;
         uint256 pool = currentInitialPoolAmount + round.base.totalBetCounts * minBetAmount;
-        address[] storage bettors = roundBettors[_roundId];
-        uint256 bettorsLen = bettors.length;
-        address[] memory winners = new address[](bettorsLen);
-        uint256 winnerCount = 0;
-        // Temporary mappings for uniqueness within this function scope
-        mapping(address => bool) storage winnerReferrerPaid = isTempWinnerReferrerPaid;
-        mapping(address => bool) storage betReferrerPaid = isTempBetReferrerPaid;
-        mapping(address => bool) storage isWinner = isTempIsWinner;
-        // Clear mappings before use (important for upgradeable contracts)
-        for (uint256 i = 0; i < bettorsLen; i++) {
-            winnerReferrerPaid[bettors[i]] = false;
-            betReferrerPaid[bettors[i]] = false;
-            isWinner[bettors[i]] = false;
-        }
-        address[] memory uniqueWinnerReferrers = new address[](bettorsLen);
-        uint256 uniqueWinnerRefCount = 0;
-        address[] memory uniqueBetReferrers = new address[](bettorsLen);
-        uint256 uniqueBetRefCount = 0;
         uint256 resultPrice = round.base.resultBtcPrice;
-        // Identify winners, winner referrers, and accumulate bet referrers
-        for (uint256 i = 0; i < bettorsLen; i++) {
-            address bettor = bettors[i];
-            uint256 winCount = userBetCounts[_roundId][bettor][resultPrice];
-            if (winCount > 0) {
-                winners[winnerCount++] = bettor;
-                isWinner[bettor] = true;
-                address ref = userReferrers[bettor];
-                if (ref != address(0) && !winnerReferrerPaid[ref]) {
-                    winnerReferrerPaid[ref] = true;
-                    uniqueWinnerReferrers[uniqueWinnerRefCount++] = ref;
+        // memory type, avoid unnecessary sload
+        address[] memory bettors = roundBettors[_roundId];
+        uint256 bettorsLen = bettors.length;
+        // Calculate reward percentages
+        uint256 winnerTotalReward = (pool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        uint256 winnerRefTotalReward = (pool * WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        // Initialize accumulators
+        uint256 totalWinnerRewards = 0;
+        uint256 totalWinnerRefRewards = 0;
+        uint256 totalBetRefRewards = 0;
+
+        // Single-pass processing for all reward types
+        unchecked {
+            for (uint256 i = 0; i < bettorsLen; ++i) {
+                address bettor = bettors[i];
+                uint256 totalBetCount = userRoundBetCounts[_roundId][bettor];
+
+                // Process referral bet rewards directly
+                address referrer = userReferrers[bettor];
+                if (referrer != address(0) && totalBetCount > 0) {
+                    uint256 betAmount = totalBetCount * minBetAmount;
+                    uint256 betRefReward = (betAmount * referralBetPercentage) / PERCENTAGE_DENOMINATOR;
+                    // Update referrer profile
+                    UserProfile storage refProfile = userProfiles[referrer];
+                    refProfile.pendingRewards += betRefReward;
+                    refProfile.referralBetReward += betRefReward;
+                    // Unlock rewards in vault
+                    vault.unlockBet(referrer, betRefReward);
+                    emit RewardBooked(_roundId, referrer, betRefReward, "ReferralBet");
+                    totalBetRefRewards += betRefReward;
                 }
-            }
-            address refBet = userReferrers[bettor];
-            if (refBet != address(0)) {
-                if (!betReferrerPaid[refBet]) {
-                    betReferrerPaid[refBet] = true;
-                    uniqueBetReferrers[uniqueBetRefCount++] = refBet;
-                }
-                uint256 sum = 0;
-                uint256 priceLen = roundbetValueList[_roundId].length;
-                for (uint256 j = 0; j < priceLen; j++) {
-                    uint256 price = roundbetValueList[_roundId][j];
-                    uint256 count = userBetCounts[_roundId][bettor][price];
-                    if (count > 0) {
-                        sum += count * minBetAmount;
+
+                // Process winner rewards
+                uint256 winCount = userBetCounts[_roundId][bettor][resultPrice];
+                if (winCount > 0) {
+                    uint256 winnerReward = (winnerTotalReward * winCount) / winnerTotalCounts;
+
+                    // Update user profile
+                    UserProfile storage profile = userProfiles[bettor];
+                    profile.pendingRewards += winnerReward;
+                    profile.winnerReward += winnerReward;
+                    profile.totalWins += winCount;
+
+                    // Unlock rewards in vault
+                    vault.unlockBet(bettor, winnerReward);
+                    emit RewardBooked(_roundId, bettor, winnerReward, "Winner");
+                    totalWinnerRewards += winnerReward;
+
+                    // Process winner referral rewards
+                    if (referrer != address(0)) {
+                        uint256 winnerRefReward = (winnerRefTotalReward * winCount) / winnerTotalCounts;
+
+                        // Update referrer profile
+                        UserProfile storage refProfile = userProfiles[referrer];
+                        refProfile.pendingRewards += winnerRefReward;
+                        refProfile.winnerReferralReward += winnerRefReward;
+                        // Unlock rewards in vault
+                        vault.unlockBet(referrer, winnerRefReward);
+                        emit RewardBooked(_roundId, referrer, winnerRefReward, "WinnerReferral");
+                        totalWinnerRefRewards += winnerRefReward;
                     }
+                } else if (totalBetCount > 0) {
+                    // Update loss statistics for non-winners
+                    userProfiles[bettor].totalLosses += totalBetCount;
                 }
-                if (sum > 0) {
-                    refBetSum[refBet] += sum;
-                }
             }
         }
 
-        // Winner Rewards
-        uint256 winnerTotalReward = 0;
-        uint256 winnerRewardEach = 0;
-        if (winnerCount > 0) {
-            winnerTotalReward = (pool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-            winnerRewardEach = winnerTotalReward / winnerCount;
-            for (uint256 i = 0; i < winnerCount; i++) {
-                address winner = winners[i];
-                userProfiles[winner].pendingRewards += winnerRewardEach;
-                userProfiles[winner].winnerReward += winnerRewardEach;
-                userProfiles[winner].totalWins += 1;
-
-                vault.unlockBet(winner, winnerRewardEach);
-                emit RewardBooked(_roundId, winner, winnerRewardEach, "Winner");
-            }
-        }
-
-        // Winner Referral Rewards
-        uint256 totalWinnerRefReward = 0;
-        if (uniqueWinnerRefCount > 0) {
-            uint256 refReward = (pool * WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-            for (uint256 i = 0; i < uniqueWinnerRefCount; i++) {
-                address referrer = uniqueWinnerReferrers[i];
-                userProfiles[referrer].pendingRewards += refReward;
-                userProfiles[referrer].winnerReferralReward += refReward;
-                vault.unlockBet(referrer, refReward);
-                totalWinnerRefReward += refReward;
-                emit RewardBooked(_roundId, referrer, refReward, "WinnerReferral");
-            }
-        }
-
-        // Bet Referral Rewards
-        uint256 totalReferralRewards = 0;
-        if (uniqueBetRefCount > 0) {
-            for (uint256 i = 0; i < uniqueBetRefCount; i++) {
-                address ref = uniqueBetReferrers[i];
-                uint256 refReward = (refBetSum[ref] * referralBetPercentage) / PERCENTAGE_DENOMINATOR;
-                if (refReward > 0) {
-                    userProfiles[ref].pendingRewards += refReward;
-                    userProfiles[ref].referralBetReward += refReward;
-                    vault.unlockBet(ref, refReward);
-
-                    totalReferralRewards += refReward;
-                    emit RewardBooked(_roundId, ref, refReward, "ReferralBet");
-                }
-                refBetSum[ref] = 0;
-            }
-        }
-
-        // Platform Fee and Rollover
-        uint256 distributed = winnerTotalReward + totalWinnerRefReward + totalReferralRewards;
-        if (pool > distributed) {
-            uint256 fee = pool - distributed;
+        // Calculate total distributed and platform fee
+        uint256 totalDistributed = totalWinnerRewards + totalWinnerRefRewards + totalBetRefRewards;
+        uint256 fee = 0;
+        if (pool > totalDistributed) {
+            fee = pool - totalDistributed;
             currentInitialPoolAmount = fee; // Rollover to next round
+        } else {
+            currentInitialPoolAmount = 0;
         }
 
-        // Loss Statistics
-        for (uint256 i = 0; i < bettorsLen; i++) {
-            address bettor = bettors[i];
-            if (!isWinner[bettor]) {
-                uint256 lossTotal = 0;
-                uint256 priceLen = roundbetValueList[_roundId].length;
-                for (uint256 j = 0; j < priceLen; j++) {
-                    uint256 price = roundbetValueList[_roundId][j];
-                    lossTotal += userBetCounts[_roundId][bettor][price];
-                }
-                userProfiles[bettor].totalLosses += lossTotal;
-            }
-        }
-
+        // Handle last round platform fee
         _handleLastRoundPlatformFee(round);
-        round.base.status = RoundStatus.SETTLED;
-
-        // Clear temporary mappings
-        for (uint256 i = 0; i < bettorsLen; i++) {
-            winnerReferrerPaid[bettors[i]] = false;
-            betReferrerPaid[bettors[i]] = false;
-            isWinner[bettors[i]] = false;
-        }
+        // Update round status
+        roundStorage.base.status = RoundStatus.SETTLED;
+        emit RoundSettled(_roundId, pool, fee);
     }
 
     /**
@@ -680,9 +632,4 @@ contract BitcoinPricePredictionPool is
     function performUpkeep(bytes calldata performData) external override {
         _handleAutomation(performData);
     }
-    // Temporary mappings for internal use in _settleRound (for memory-only uniqueness tracking)
-
-    mapping(address => bool) private isTempWinnerReferrerPaid;
-    mapping(address => bool) private isTempBetReferrerPaid;
-    mapping(address => bool) private isTempIsWinner;
 }

@@ -5,7 +5,6 @@ import "forge-std/Test.sol";
 import {BitcoinOddEvenBettingPoolStorage} from "../storage/BitcoinOddEvenBettingPoolStorage.sol";
 import {IBitcoinOddEvenBettingPool} from "../interfaces/IBitcoinOddEvenBettingPool.sol";
 import {CommonPool} from "./CommonPool.sol";
-import {Errors} from "../libraries/Errors.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
@@ -168,7 +167,7 @@ contract BitcoinOddEvenBettingPool is
 
         round.oddTotalCounts += oddTotalCounts;
         round.base.totalBetCounts += totalBetCounts;
-        _updateuserProfilesAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
+        _updateUserProfilesAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
 
         emit BetPlaced(currentRoundId, msg.sender, evenTotalCounts, oddTotalCounts, fixedReferrer, block.timestamp);
 
@@ -195,7 +194,6 @@ contract BitcoinOddEvenBettingPool is
     function _revealAndSettle(uint256 _roundId) internal override {
         (, int256 price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
         _checkPriceFeed(price, updatedAt);
-        console.log("Price: %s, UpdatedAt: %s", uint256(price), updatedAt);
 
         _processRoundResult(_roundId, uint256(price));
     }
@@ -261,11 +259,8 @@ contract BitcoinOddEvenBettingPool is
     function _settleRound(uint256 _roundId) internal {
         BaseRound storage baseRound = rounds[_roundId].base;
         _revertIfNotResulted(baseRound);
-        baseRound.status = RoundStatus.SETTLED;
-        baseRound.settleTime = block.timestamp;
-
-        // Calculate and distribute rewards
         _distributeRewards(_roundId);
+        baseRound.status = RoundStatus.SETTLED;
 
         emit RoundSettled(_roundId, baseRound.totalBetCounts, totalPlatformFees);
     }
@@ -281,7 +276,7 @@ contract BitcoinOddEvenBettingPool is
      * @param roundId The ID of the round to distribute rewards for.
      */
     function _distributeRewards(uint256 roundId) internal {
-        Round storage round = rounds[roundId];
+        Round memory round = rounds[roundId];
         // Cache commonly used values to memory to reduce storage reads
         uint256 totalBetCounts = round.base.totalBetCounts;
         uint256 minBet = minBetAmount;
@@ -289,51 +284,41 @@ contract BitcoinOddEvenBettingPool is
         if (totalPool == 0) return;
 
         uint256 winnerTotalCounts = round.base.winnerTotalCounts;
-        uint256 winnerReward = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
+        uint256 TotalWinnerReward = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
         uint256 totalReferralReward = 0;
-        address[] memory users = roundBettors[roundId];
-
+        // memory type, avoid unnecessary sload
+        address[] memory bettors = roundBettors[roundId];
+        uint256 bettorsLen = bettors.length;
         uint8 resultValue = uint8(round.result);
-        // 1. Distribute rewards to winners proportionally to their bet counts
-        if (winnerTotalCounts > 0) {
-            for (uint256 i = 0; i < users.length; ++i) {
-                address user = users[i];
-                uint256 userWinBetCounts = userBetCounts[roundId][user][resultValue];
-                uint256 userLossBetCounts = userBetCounts[roundId][user][1 - resultValue];
-                UserProfile storage reward = userProfiles[user];
+        // Single pass to process all reward types
+        for (uint256 i = 0; i < bettorsLen; ++i) {
+            address bettor = bettors[i];
+            uint256 userWinBetCounts = userBetCounts[roundId][bettor][resultValue];
+            uint256 userLossBetCounts = userBetCounts[roundId][bettor][1 - resultValue];
+            uint256 userTotalBet = userWinBetCounts + userLossBetCounts;
+            if (userTotalBet == 0) continue;
 
-                // Distribute winner reward if applicable
-                if (userWinBetCounts > 0) {
-                    uint256 rewardAmount = (winnerReward * userWinBetCounts) / winnerTotalCounts;
-                    if (rewardAmount > 0) {
-                        reward.pendingRewards += rewardAmount;
-                        reward.winnerReward += rewardAmount;
-                        reward.totalWins += 1;
+            UserProfile storage reward = userProfiles[bettor];
+            // 1. Process winner rewards
+            if (winnerTotalCounts > 0 && userWinBetCounts > 0) {
+                uint256 winnerReward = (TotalWinnerReward * userWinBetCounts) / winnerTotalCounts;
+                if (winnerReward > 0) {
+                    reward.pendingRewards += winnerReward;
+                    reward.winnerReward += winnerReward;
+                    reward.totalWins += 1;
 
-                        vault.unlockBet(user, rewardAmount);
-                    }
-                }
-                // Accumulate loss stats only once per user for all losing bets
-                if (userLossBetCounts > 0) {
-                    reward.totalLosses += userLossBetCounts;
+                    vault.unlockBet(bettor, winnerReward);
+                    emit RewardBooked(roundId, bettor, winnerReward, "Winner");
                 }
             }
-        } else {
-            // If there are no winners, count all bets as losses
-            for (uint256 i = 0; i < users.length; ++i) {
-                address user = users[i];
-                uint256 totalLoss = userBetCounts[roundId][user][0] + userBetCounts[roundId][user][1];
-                UserProfile storage stats = userProfiles[user];
-                if (totalLoss > 0) {
-                    stats.totalLosses += totalLoss;
-                }
+
+            // 2. Update user loss statistics
+            if (userLossBetCounts > 0) {
+                reward.totalLosses += userLossBetCounts;
             }
-        }
-        // 2. Distribute referral rewards: referralBetPercentage of each user's total bet goes to their referrer
-        for (uint256 i = 0; i < users.length; ++i) {
-            address user = users[i];
-            uint256 userTotalBet = userBetCounts[roundId][user][0] + userBetCounts[roundId][user][1];
-            address referrer = userReferrers[user];
+
+            // 3. Process referral rewards
+            address referrer = userReferrers[bettor];
             if (referrer != address(0) && userTotalBet > 0) {
                 uint256 refReward = (userTotalBet * minBet * referralBetPercentage) / PERCENTAGE_DENOMINATOR;
                 if (refReward > 0) {
@@ -342,11 +327,12 @@ contract BitcoinOddEvenBettingPool is
                     refRewardStruct.pendingRewards += refReward;
                     totalReferralReward += refReward;
                     vault.unlockBet(referrer, refReward);
+                    emit RewardBooked(roundId, referrer, refReward, "ReferralBet");
                 }
             }
         }
-        // 3. The remaining pool is collected as platform service fee
-        uint256 platformFee = totalPool - winnerReward - totalReferralReward;
+        // 4. Process platform service fee
+        uint256 platformFee = totalPool - TotalWinnerReward - totalReferralReward;
         if (platformFee > 0) {
             vault.unlockBet(owner(), platformFee);
             totalPlatformFees += platformFee;

@@ -126,11 +126,11 @@ abstract contract CommonPool is
         referralBetPercentage = _referralPercentage;
         emit ReferralPercentageUpdated(oldPercentage, _referralPercentage);
     }
+
     /**
      * @notice Set minimum bet amount.
      * @param _minBetAmount New minimum bet amount.
      */
-
     function setMinBetAmount(uint256 _minBetAmount) external onlyOwner whenNotPaused {
         require(_minBetAmount > 0, "Min bet amount must be greater than 0");
         minBetAmount = _minBetAmount;
@@ -410,13 +410,6 @@ abstract contract CommonPool is
 
     /**
      * @notice Validates the price feed data for correctness and freshness.
-     * @dev Reverts if the price is non-positive or if the price data is older than 30 minutes.
-     *      Prevents underflow in block.timestamp subtraction for early blocks.
-     * @param price The price value from the feed.
-     * @param updatedAt The timestamp when the price was last updated.
-     */
-    /**
-     * @notice Validates the price feed data for correctness and freshness.
      * @dev Reverts with a custom error if the price is non-positive or if the price data is older than 30 minutes.
      *      Prevents underflow in block.timestamp subtraction for early blocks.
      * @param price The price value from the feed.
@@ -480,17 +473,23 @@ abstract contract CommonPool is
     }
 
     /**
-     * @notice Update user's total betCounts and register as a bettor in the round if not already.
-     * @param roundId The current round ID.
-     * @param user The user's address.
-     * @param totalBetCounts The amount of bets to add to the user's total.
+     * @dev Updates user profiles and round bettors tracking data.
+     * @notice Adds the user to the roundBettors array if this is their first bet in the round,
+     *         and updates the user's total bet counts.
+     * @param roundId The ID of the current betting round
+     * @param user The address of the user placing the bet
+     * @param totalBetCounts The total number of bet units being placed
      */
-    function _updateuserProfilesAndRoundBettors(uint256 roundId, address user, uint256 totalBetCounts) internal {
+    function _updateUserProfilesAndRoundBettors(uint256 roundId, address user, uint256 totalBetCounts) internal {
         userProfiles[user].totalBetCounts += totalBetCounts;
-        if (!isBettorInRound[roundId][user]) {
+
+        // Check if this is the user's first bet in this round
+        if (userRoundBetCounts[roundId][user] == 0 && totalBetCounts > 0) {
             roundBettors[roundId].push(user);
-            isBettorInRound[roundId][user] = true;
         }
+
+        // Update the user's bet count for this round
+        userRoundBetCounts[roundId][user] += totalBetCounts;
     }
 
     /**

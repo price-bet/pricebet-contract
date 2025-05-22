@@ -714,7 +714,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         vm.prank(user1);
         pool.placeBets(bets, address(0));
 
-        (,, uint256 endBettingTime, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
+        (,, uint256 endBettingTime, uint256 resultTime, uint256 settleTime,,,,,,) =
+            pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
         (bool needed, bytes memory data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
@@ -726,11 +727,17 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
 
         vm.expectEmit(true, false, false, true);
         emit RoundResulted(roundId, btcPrice, 1, 1);
+        vm.expectEmit(true, false, false, true);
+        emit RoundSettled(roundId, 1, 500000);
 
         (needed, data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
 
-        // Trigger the events again for expectEmit to check
+        vm.expectEmit(true, true, false, false);
+        emit AutomationCheckPerformed(1, 1802, 2);
+        vm.expectEmit(true, true, false, false);
+        emit RoundCreated(2, 0, 0, 0, 0);
+        vm.warp(settleTime + 1);
         (needed, data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
     }
