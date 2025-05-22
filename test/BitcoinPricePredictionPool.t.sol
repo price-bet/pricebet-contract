@@ -298,15 +298,17 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         // Check rewards
         (,, uint256 w1,,) = pool.getUserRewards(user1);
         (,, uint256 w2,,) = pool.getUserRewards(user2);
-        (,,, uint256 refReward,) = pool.getUserRewards(referrer);
+        (,,, uint256 refReward, uint256 refBetReward) = pool.getUserRewards(referrer);
         uint256 totalPool = INITIAL_POOL + MIN_BET * 4;
         uint256 winnerPool = (totalPool * 70) / 100;
         uint256 winnerRewardEach = winnerPool / 2;
-        uint256 referrerReward = (totalPool * 5) / 100;
+        uint256 winnerRefReward = (totalPool * 5) / 100 / 2;
+        uint256 expectRefBetReward = MIN_BET * 2 * 5 / 100;
 
         assertEq(w1, winnerRewardEach);
         assertEq(w2, winnerRewardEach);
-        assertEq(refReward, referrerReward);
+        assertEq(refBetReward, expectRefBetReward);
+        assertEq(refReward, winnerRefReward);
 
         // User1 claims all rewards (winner)
         uint256 user1InitialBalance = mockUSDT.balanceOf(user1);
@@ -324,7 +326,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         uint256 referrerInitialBalance = mockUSDT.balanceOf(referrer);
         vm.prank(referrer);
         pool.claimRewards(refReward);
-        assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + referrerReward);
+        assertEq(mockUSDT.balanceOf(referrer), referrerInitialBalance + winnerRefReward);
     }
 
     /**
@@ -597,9 +599,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         pool.performUpkeep(performData);
 
         // After locking, get the updated round info to fetch the correct resultTime
-        (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
-        console.log("resultTime %s, block.timestamp %s", resultTime, block.timestamp);
-        // Warp to just before the resultTime to ensure it's too early to reveal/settle
+        pool.getRoundInfo(pool.currentRoundId());
         bytes memory performData2 = abi.encode(uint8(CommonStorage.Action.REVEAL_SETTLE), pool.currentRoundId());
         vm.expectRevert(Errors.TooEarlyForPriceSubmission.selector);
         pool.performUpkeep(performData2);

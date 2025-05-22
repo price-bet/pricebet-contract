@@ -145,8 +145,8 @@ contract CommonStorage {
     /// @notice roundId => array of bettor addresses.
     mapping(uint256 => address[]) public roundBettors;
 
-    /// @notice roundId => (user => hasBet).
-    mapping(uint256 => mapping(address => bool)) public isBettorInRound;
+    /// @notice roundId => (user => betCount) tracks the number of bets per user per round.
+    mapping(uint256 => mapping(address => uint256)) public userRoundBetCounts;
 
     /// @notice roundId => array of all bet values in that round.
     mapping(uint256 => uint256[]) public roundbetValueList;
@@ -249,6 +249,9 @@ contract CommonStorage {
      * @param platformFees The platform fees collected from this round.
      */
     event RoundSettled(uint256 indexed roundId, uint256 poolTotal, uint256 platformFees);
+
+    /// @notice Emitted when a reward is booked for a user.
+    event RewardBooked(uint256 indexed roundId, address indexed user, uint256 amount, string rewardType);
 
     /**
      * @notice Emitted when automation check is performed.

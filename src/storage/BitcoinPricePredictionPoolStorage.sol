@@ -41,12 +41,15 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
         uint256 betTime
     );
 
-    /// @notice Emitted when a reward is booked for a user.
-    event RewardBooked(uint256 indexed roundId, address indexed user, uint256 amount, string rewardType);
-
     /// @notice Emitted when the pool is replenished by the owner.
     event PoolReplenished(uint256 amount, uint256 newBalance);
 
     /// @notice Emitted when the final round is activated.
     event FinalRoundActivated(uint256 indexed roundId, uint256 activationTime);
+
+    /// @notice Emitted when the platform fee is collected for a specific round.
+    event PlatformFeeCollected(uint256 indexed roundId, uint256 amount);
+
+    /// @notice Emitted when the pool rolls over from one round to another.
+    event PoolRollover(uint256 fromRoundId, uint256 toRoundId, uint256 amount);
 }
