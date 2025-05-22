@@ -318,11 +318,11 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
      */
     function testClaimRewards() public {
         Bet[] memory bets = new Bet[](1);
-        bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
+        bets[0] = Bet({betCounts: 1, betValue: 0}); // EVEN
         vm.prank(user1);
         pool.placeBets(bets, address(0));
 
-        bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
+        bets[0] = Bet({betCounts: 1, betValue: 1}); // ODD
         vm.prank(user2);
         pool.placeBets(bets, address(0));
         (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
@@ -360,11 +360,11 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
      */
     function testLoserCannotClaimRewards() public {
         Bet[] memory bets = new Bet[](1);
-        bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
+        bets[0] = Bet({betCounts: 1, betValue: 0}); // EVEN
         vm.prank(user1);
         pool.placeBets(bets, address(0));
 
-        bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
+        bets[0] = Bet({betCounts: 1, betValue: 1}); // ODD
         vm.prank(user2);
         pool.placeBets(bets, address(0));
         (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
@@ -390,7 +390,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
      */
     function testReferralRewardsClaiming() public {
         Bet[] memory bets = new Bet[](1);
-        bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
+        bets[0] = Bet({betCounts: 1, betValue: 0}); // EVEN
 
         vm.prank(user1);
         pool.placeBets(bets, referrer);
@@ -442,7 +442,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         pool.pause();
 
         Bet[] memory bets = new Bet[](1);
-        bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
+        bets[0] = Bet({betCounts: 1, betValue: 0}); // EVEN
 
         vm.prank(user1);
         vm.expectRevert("EnforcedPause()");
@@ -462,11 +462,11 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
      */
     function testClaimPlatformFee() public {
         Bet[] memory bets = new Bet[](1);
-        bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
+        bets[0] = Bet({betCounts: 1, betValue: 0}); // EVEN
         vm.prank(user1);
         pool.placeBets(bets, address(0));
 
-        bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
+        bets[0] = Bet({betCounts: 1, betValue: 1}); // ODD
         vm.prank(user2);
         pool.placeBets(bets, address(0));
         (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
@@ -475,7 +475,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         pool.lockRound();
         (,,, uint256 resultTime,,,,,,,) = pool.getRoundInfo(1);
         vm.warp(resultTime + 1);
-        uint256 bitcoinPrice = 12345 * 10 ** 2; // EVEN
+        uint256 bitcoinPrice = 12345 * 10 ** 2; // ODD
         vm.prank(owner);
         pool.submitRoundResult(1, bitcoinPrice);
         uint256 totalBetAmount = SMALL_BET_AMOUNT * 2;
@@ -527,9 +527,9 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
      * @dev Tests digit sum calculation for various Bitcoin prices and verifies result type.
      */
     function testDigitSumCalculation() public {
-        // Round 1: ODD
+        // Round 1:EVEN
         Bet[] memory bets = new Bet[](1);
-        bets[0] = Bet({betCounts: 1, betValue: 0}); // ODD
+        bets[0] = Bet({betCounts: 1, betValue: 0}); // EVEN
         vm.prank(user1);
         pool.placeBets(bets, address(0));
         (,, uint256 endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
@@ -546,11 +546,11 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         (,,,,,,,,,, uint8 result1) = pool.getRoundInfo(1);
         assertEq(result1, 1);
 
-        // Round 2: EVEN
+        // Round 2: ODD
         vm.prank(owner);
         pool.startNewRound();
 
-        bets[0] = Bet({betCounts: 1, betValue: 1}); // EVEN
+        bets[0] = Bet({betCounts: 1, betValue: 1}); // ODD
         vm.prank(user2);
         pool.placeBets(bets, address(0));
         (,, uint256 _endBettingTime,,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
