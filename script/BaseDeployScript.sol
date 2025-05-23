@@ -19,6 +19,7 @@ abstract contract BaseDeployScript is Script {
     address public owner;
     address public btcPriceFeed;
     address public usdtAddress;
+    address public automationRegistry;
 
     /**
      * @notice Reads environment variables and sets up common deployment parameters for the selected network.
@@ -34,6 +35,7 @@ abstract contract BaseDeployScript is Script {
         string memory ownerPkVar = string.concat(prefix, "_OWNER_PRIVATE_KEY");
         string memory usdtVar = string.concat(prefix, "_USDT_ADDRESS");
         string memory btcFeedVar = string.concat(prefix, "_BTC_PRICE_FEED_ADDRESS");
+        string memory automationVar = string.concat(prefix, "_AUTOMATION_REGISTRY");
         // Read RPC endpoint and create/select fork for testing
         clientChainRPC = vm.envString(rpcVar);
         clientChain = vm.createSelectFork(clientChainRPC);
@@ -78,6 +80,24 @@ abstract contract BaseDeployScript is Script {
                 console.log("WARNING: Provided BTC Price Feed address has no code!");
                 // Reset to deploy a new one
                 btcPriceFeed = address(0);
+            }
+        }
+
+        automationRegistry = vm.envOr(automationVar, address(0));
+        if (automationRegistry != address(0)) {
+            console.log("Using predefined Automation Registry address:", automationRegistry);
+            // Verify if the address has code
+            uint256 codeSize;
+            address registryLocalAddress = automationRegistry;
+            assembly {
+                codeSize := extcodesize(registryLocalAddress)
+            }
+            console.log("Automation Registry address code size:", codeSize);
+            if (codeSize == 0) {
+                console.log("WARNING: Provided Automation Registry address has no code!");
+                // Reset to owner
+                automationRegistry = owner;
+                console.log("Using owner address as Automation Registry:", automationRegistry);
             }
         }
     }

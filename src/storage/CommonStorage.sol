@@ -82,6 +82,16 @@ contract CommonStorage {
         uint256 betValue;
     }
 
+    /**
+     * @dev Structure for round timestamp calculations
+     */
+    struct RoundTimestamps {
+        uint256 startTime;
+        uint256 endBettingTime;
+        uint256 resultTime;
+        uint256 settleTime;
+    }
+
     // ---------------------- Constants ----------------------
 
     /// @notice Number of seconds in a day (for time calculations).
@@ -106,6 +116,9 @@ contract CommonStorage {
 
     /// @notice Vault contract reference.
     IVault public vault;
+
+    // Store automation registry address
+    address public automationRegistry;
 
     // ---------------------- Configuration Variables ----------------------
 

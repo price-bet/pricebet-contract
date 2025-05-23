@@ -33,26 +33,52 @@ abstract contract CommonPool is
      * @param _minBetAmount Minimum bet amount.
      * @param _referralBetPercentage Referral bet reward percentage.
      * @param _btcPriceFeed Chainlink BTC/USD price feed address.
+     * @param _automationRegistry Chainlink automation registry address
      */
     function __CommonPool_init(
         address _usdtToken,
         address _vault,
         uint256 _minBetAmount,
         uint256 _referralBetPercentage,
-        address _btcPriceFeed
-    ) internal onlyInitializing {
-        require(_usdtToken != address(0), "Invalid USDT token address");
-        require(_vault != address(0), "Invalid vault address");
-        require(_btcPriceFeed != address(0), "Invalid price feed address");
-        require(_minBetAmount > 0, "Min bet amount must be greater than 0");
-
+        address _btcPriceFeed,
+        address _automationRegistry
+    )
+        internal
+        onlyInitializing
+        validInitParams(_usdtToken, _vault, _btcPriceFeed, _automationRegistry, _minBetAmount)
+    {
         usdtToken = IERC20(_usdtToken);
         vault = IVault(_vault);
         btcPriceFeed = AggregatorV3Interface(_btcPriceFeed);
+        automationRegistry = _automationRegistry;
         minBetAmount = _minBetAmount;
         referralBetPercentage = _referralBetPercentage;
         maxBetsPerRound = 20;
         launchTimestamp = block.timestamp;
+    }
+
+    /**
+     * @notice Modifier for validating initialization parameters
+     * @dev Provides clear error messages for each parameter
+     * @param _usdtToken USDT token address
+     * @param _vault Vault address
+     * @param _btcPriceFeed Price feed address
+     * @param _automationRegistry Chainlink automation registry address
+     * @param _minBetAmount Minimum bet amount
+     */
+    modifier validInitParams(
+        address _usdtToken,
+        address _vault,
+        address _btcPriceFeed,
+        address _automationRegistry,
+        uint256 _minBetAmount
+    ) {
+        if (_usdtToken == address(0)) revert Errors.InvalidUSDTToken();
+        if (_vault == address(0)) revert Errors.InvalidVault();
+        if (_btcPriceFeed == address(0)) revert Errors.InvalidPriceFeed();
+        if (_minBetAmount <= 0) revert Errors.InvalidMinBetAmount();
+        if (_automationRegistry == address(0)) revert Errors.InvalidAutomationRegistry();
+        _;
     }
 
     // ---------------------- Admin Setters ----------------------
@@ -343,6 +369,20 @@ abstract contract CommonPool is
         _unpause();
     }
 
+    /**
+     * @dev Initializes a BaseRound with given timestamps
+     * @param baseRound The BaseRound struct to initialize
+     * @param timestamps Round timing configuration
+     */
+    function _initializeBaseRound(BaseRound storage baseRound, RoundTimestamps memory timestamps) internal {
+        baseRound.id = currentRoundId;
+        baseRound.startTime = timestamps.startTime;
+        baseRound.endBettingTime = timestamps.endBettingTime;
+        baseRound.resultTime = timestamps.resultTime;
+        baseRound.settleTime = timestamps.settleTime;
+        baseRound.status = RoundStatus.BETTING;
+    }
+
     // ---------------------- Internal/Modifier Logic ----------------------
     /// @notice Checks if a round is active for betting (internal version, memory parameter).
     /// @dev Reverts with custom errors if not active.
@@ -534,6 +574,12 @@ abstract contract CommonPool is
         } else {
             revert Errors.UnknownAction();
         }
+    }
+
+    // Recommendation: Add more granular permission control
+    modifier onlyAutomation() {
+        require(msg.sender == automationRegistry || msg.sender == owner(), "Not authorized for automation");
+        _;
     }
 
     // ---------------------- Abstract Round Logic ----------------------

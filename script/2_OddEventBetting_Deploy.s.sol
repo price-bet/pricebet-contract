@@ -93,7 +93,9 @@ contract DeployOddEvenPoolScript is BaseDeployScript {
         console.log("BitcoinOddEvenBettingPool deployed at:", poolAddress);
 
         // Initialize the pool contract with the required parameters
-        pool.initialize(owner, usdtAddress, vault, feePercentage, referralBetPercentage, minBetAmount, btcPriceFeed);
+        pool.initialize(
+            owner, usdtAddress, vault, feePercentage, referralBetPercentage, minBetAmount, btcPriceFeed, deployer
+        );
         console.log("Pool initialized with fee:", feePercentage, "basis points");
         console.log("Pool initialized with referral reward:", referralBetPercentage, "basis points");
 

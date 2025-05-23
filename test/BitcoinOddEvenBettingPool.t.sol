@@ -66,7 +66,8 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
             PLATFORM_FEE_PERCENTAGE,
             REFERRAL_PERCENTAGE,
             minBetAmount,
-            address(mockOracle)
+            address(mockOracle),
+            owner
         );
         vm.stopPrank();
 
@@ -687,6 +688,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
 
         (,, uint256 endBettingTime, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
+        vm.startPrank(owner);
         (bool needed, bytes memory data) = pool.checkUpkeep("");
         (uint8 actionType, uint256 roundId) = abi.decode(data, (uint8, uint256));
         assertTrue(needed && actionType == uint8(CommonStorage.Action.LOCK));
@@ -700,7 +702,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         (actionType, roundId) = abi.decode(data, (uint8, uint256));
         assertTrue(needed && actionType == uint8(CommonStorage.Action.REVEAL_SETTLE));
         pool.performUpkeep(data);
-
+        vm.stopPrank();
         (,,,,, uint256 resultBtcPrice,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         assertEq(resultBtcPrice, btcPrice, "Should use oracle price for result");
     }
@@ -717,6 +719,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         (,, uint256 endBettingTime, uint256 resultTime, uint256 settleTime,,,,,,) =
             pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
+        vm.startPrank(owner);
         (bool needed, bytes memory data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
 
@@ -729,7 +732,6 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         emit RoundResulted(roundId, btcPrice, 1, 1);
         vm.expectEmit(true, false, false, true);
         emit RoundSettled(roundId, 1, 500000);
-
         (needed, data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
 
@@ -740,6 +742,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         vm.warp(settleTime + 1);
         (needed, data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
+        vm.stopPrank();
     }
 
     /**
@@ -753,6 +756,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
 
         (,, uint256 endBettingTime, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
+        vm.startPrank(owner);
         (bool needed, bytes memory data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
 
@@ -762,6 +766,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         (needed, data) = pool.checkUpkeep("");
         vm.expectRevert();
         pool.performUpkeep(data);
+        vm.stopPrank();
     }
 
     /**
@@ -775,6 +780,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
             abi.encodeWithSelector(Errors.InvalidRoundId.selector, pool.currentRoundId() + 1, pool.currentRoundId())
         );
 
+        vm.prank(owner);
         pool.performUpkeep(performData);
     }
 
@@ -794,6 +800,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
             (,, uint256 endBettingTime, uint256 resultTime, uint256 settleTime,,,,,,) =
                 pool.getRoundInfo(pool.currentRoundId());
             vm.warp(endBettingTime + 1);
+            vm.startPrank(owner);
             (bool needed, bytes memory data) = pool.checkUpkeep("");
             pool.performUpkeep(data);
             // Move to resultTime and REVEAL_SETTLE
@@ -806,6 +813,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
             vm.warp(settleTime + 1);
             (needed, data) = pool.checkUpkeep("");
             pool.performUpkeep(data);
+            vm.stopPrank();
             // Check new round id
             assertEq(pool.currentRoundId(), i + 2, "Current round id should increment each round");
         }
@@ -828,6 +836,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         bytes memory data = abi.encode(uint8(Action.LOCK), pool.currentRoundId());
         vm.expectEmit(true, false, false, true);
         emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.LOCK));
+        vm.prank(owner);
         pool.performUpkeep(data);
         // Move to resultTime and REVEAL_SETTLE
         vm.warp(resultTime + 1);
@@ -836,12 +845,14 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         data = abi.encode(uint8(Action.REVEAL_SETTLE), pool.currentRoundId());
         vm.expectEmit(true, false, false, true);
         emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.REVEAL_SETTLE));
+        vm.prank(owner);
         pool.performUpkeep(data);
         // Move to settleTime and START_NEXT
         vm.warp(settleTime + 1);
         data = abi.encode(uint8(Action.START_NEXT), pool.currentRoundId());
         vm.expectEmit(true, false, false, true);
         emit AutomationCheckPerformed(pool.currentRoundId(), block.timestamp, uint8(Action.START_NEXT));
+        vm.prank(owner);
         pool.performUpkeep(data);
     }
 
@@ -862,14 +873,17 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         // Move to endBettingTime and LOCK
         (,, uint256 endBettingTime, uint256 resultTime,,,,,,,) = pool.getRoundInfo(pool.currentRoundId());
         vm.warp(endBettingTime + 1);
+        vm.startPrank(owner);
         (bool needed, bytes memory data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
         // Move to resultTime and REVEAL_SETTLE with price 90000e8 (odd sum)
         vm.warp(resultTime + 1);
         uint256 btcPrice = 90000e8;
         mockOracle.setAnswer(int256(btcPrice));
+
         (needed, data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
+        vm.stopPrank();
         // user1 should be the winner, user2 should not
         (,, uint256 reward1,,) = pool.getUserRewards(user1);
         (,, uint256 reward2,,) = pool.getUserRewards(user2);

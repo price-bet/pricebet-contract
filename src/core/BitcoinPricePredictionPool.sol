@@ -28,7 +28,18 @@ contract BitcoinPricePredictionPool is
     CommonPool,
     AutomationCompatibleInterface
 {
+    /// @notice Default winner percentage (90% of pool goes to winners)
+    uint256 private constant DEFAULT_WINNER_PERCENTAGE = 7000;
+    /// @notice Betting phase duration (5 minutes)
+    uint256 private constant BETTING_PHASE_DURATION = 15 minutes;
+
+    /// @notice Waiting phase duration (20 minutes)
+    uint256 private constant WAITING_PHASE_DURATION = 2 hours;
+
+    /// @notice Settlement phase duration (5 minutes)
+    uint256 private constant SETTLEMENT_PHASE_DURATION = 15 minutes;
     /// @custom:oz-upgrades-unsafe-allow constructor
+
     constructor() {}
 
     /**
@@ -38,21 +49,22 @@ contract BitcoinPricePredictionPool is
      * @param _usdtToken USDT token contract address.
      * @param _minBetAmount Minimum bet amount.
      * @param _btcPriceFeed Chainlink BTC/USD price feed address.
+     * @param _automationRegistry Chainlink automation registry address
      */
     function initialize(
         address _owner,
         address _vault,
         address _usdtToken,
         uint256 _minBetAmount,
-        address _btcPriceFeed
+        address _btcPriceFeed,
+        address _automationRegistry
     ) external initializer {
+        __CommonPool_init(_usdtToken, _vault, _minBetAmount, 500, _btcPriceFeed, _automationRegistry);
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();
-        __CommonPool_init(_usdtToken, _vault, _minBetAmount, 500, _btcPriceFeed);
 
-        WINNER_PERCENTAGE = 7000;
-        emit PoolInitialized(launchTimestamp);
+        WINNER_PERCENTAGE = DEFAULT_WINNER_PERCENTAGE;
         _startNewRound();
     }
 
@@ -106,40 +118,27 @@ contract BitcoinPricePredictionPool is
         }
 
         currentRoundId++;
-
-        uint256 startTime = block.timestamp;
-        uint256 endBettingTime = startTime + 15 minutes;
-        uint256 resultTime = endBettingTime + 2 hours;
-        uint256 settleTime = resultTime + 15 minutes;
-
         // Check if approaching 200-day limit
         bool isLastRound = false;
         if (block.timestamp - launchTimestamp > (MAX_DURATION_DAYS - 10) * SECONDS_PER_DAY) {
             isLastRound = true;
-        }
-
-        // Create new round
-        rounds[currentRoundId] = Round({
-            base: BaseRound({
-                id: currentRoundId,
-                startTime: startTime,
-                endBettingTime: endBettingTime,
-                resultTime: resultTime,
-                settleTime: settleTime,
-                resultBtcPrice: 0,
-                totalBetCounts: 0,
-                winnerTotalCounts: 0,
-                status: RoundStatus.BETTING
-            }),
-            isLastRound: isLastRound,
-            isClosestMode: isLastRound && currentRoundId > 1
-        });
-
-        if (isLastRound) {
             emit FinalRoundActivated(currentRoundId, block.timestamp);
         }
 
-        emit RoundCreated(currentRoundId, startTime, endBettingTime, resultTime, settleTime);
+        // Initialize new round
+        RoundTimestamps memory timestamps = _calculateRoundTimestamps();
+        Round storage round = rounds[currentRoundId];
+        _initializeBaseRound(round.base, timestamps);
+        round.isLastRound = isLastRound;
+        round.isClosestMode = isLastRound;
+
+        emit RoundCreated(
+            currentRoundId,
+            timestamps.startTime,
+            timestamps.endBettingTime,
+            timestamps.resultTime,
+            timestamps.settleTime
+        );
     }
 
     /**
@@ -331,16 +330,6 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Settle and distribute rewards for a round according to Pool 1 scheme.
-     *         All rewards are unlocked in the Vault via unlockBet.
-     *         Platform fee is recorded and can be rolled over to the next round as the base pool.
-     * @param _roundId The round to settle and record rewards for.
-     */
-    function settleRound(uint256 _roundId) external onlyOwner nonReentrant {
-        _settleRound(_roundId);
-    }
-
-    /**
      * @notice Handles platform fee unlocking for the last round if applicable.
      * @dev Unlocks the current initial pool amount to the owner and records it as total platform fees.
      * @param round The round struct to check if it's the last round.
@@ -350,6 +339,17 @@ contract BitcoinPricePredictionPool is
             vault.unlockBet(owner(), currentInitialPoolAmount);
             totalPlatformFees = currentInitialPoolAmount;
         }
+    }
+
+    /**
+     * @dev Calculates timestamps for a new round
+     * @return timestamps Structured round timing data
+     */
+    function _calculateRoundTimestamps() internal view returns (RoundTimestamps memory timestamps) {
+        timestamps.startTime = block.timestamp;
+        timestamps.endBettingTime = timestamps.startTime + BETTING_PHASE_DURATION;
+        timestamps.resultTime = timestamps.endBettingTime + WAITING_PHASE_DURATION;
+        timestamps.settleTime = timestamps.resultTime + SETTLEMENT_PHASE_DURATION;
     }
 
     /**
@@ -608,6 +608,7 @@ contract BitcoinPricePredictionPool is
         external
         view
         override
+        onlyAutomation
         returns (bool upkeepNeeded, bytes memory performData)
     {
         BaseRound memory baseRound = rounds[currentRoundId].base;
@@ -620,7 +621,7 @@ contract BitcoinPricePredictionPool is
      *      If performUpkeep is called multiple times, subsequent calls will revert due to status checks.
      * @param performData Encoded action data.
      */
-    function performUpkeep(bytes calldata performData) external override {
+    function performUpkeep(bytes calldata performData) external override onlyAutomation {
         _handleAutomation(performData);
     }
 }

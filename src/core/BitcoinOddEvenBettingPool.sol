@@ -28,6 +28,21 @@ contract BitcoinOddEvenBettingPool is
     CommonPool,
     AutomationCompatibleInterface
 {
+    /// @notice Default round duration in seconds (30 minutes)
+    uint256 private constant DEFAULT_ROUND_DURATION = 30 minutes;
+
+    /// @notice Default winner percentage (90% of pool goes to winners)
+    uint256 private constant DEFAULT_WINNER_PERCENTAGE = 9000;
+
+    /// @notice Betting phase duration (5 minutes)
+    uint256 private constant BETTING_PHASE_DURATION = 5 minutes;
+
+    /// @notice Waiting phase duration (20 minutes)
+    uint256 private constant WAITING_PHASE_DURATION = 20 minutes;
+
+    /// @notice Settlement phase duration (5 minutes)
+    uint256 private constant SETTLEMENT_PHASE_DURATION = 5 minutes;
+
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {}
 
@@ -40,6 +55,7 @@ contract BitcoinOddEvenBettingPool is
      * @param _referralPercentage Referral reward percentage (basis points, 10000 = 100%).
      * @param _minBetAmount Minimum bet amount per unit.
      * @param _btcPriceFeed Chainlink BTC/USD price feed address.
+     * @param _automationRegistry Chainlink automation registry address.
      */
     function initialize(
         address _owner,
@@ -48,16 +64,17 @@ contract BitcoinOddEvenBettingPool is
         uint256 _platformFeePercentage,
         uint256 _referralPercentage,
         uint256 _minBetAmount,
-        address _btcPriceFeed
+        address _btcPriceFeed,
+        address _automationRegistry
     ) external initializer validFees(_platformFeePercentage, _referralPercentage) {
+        __CommonPool_init(_usdtToken, _vault, _minBetAmount, _referralPercentage, _btcPriceFeed, _automationRegistry);
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();
-        __CommonPool_init(_usdtToken, _vault, _minBetAmount, _referralPercentage, _btcPriceFeed);
 
         platformFeePercentage = _platformFeePercentage;
-        roundDuration = 30 minutes; // Default round duration
-        WINNER_PERCENTAGE = 9000; // 90% of the pool for winners
+        roundDuration = DEFAULT_ROUND_DURATION; // Default round duration
+        WINNER_PERCENTAGE = DEFAULT_WINNER_PERCENTAGE; // 90% of the pool for winners
         // Start the first round
         _startNewRound();
     }
@@ -75,20 +92,19 @@ contract BitcoinOddEvenBettingPool is
 
         currentRoundId++;
 
-        uint256 startTime = block.timestamp;
-        uint256 endBettingTime = startTime + 5 minutes;
-        uint256 resultTime = endBettingTime + 20 minutes;
-        uint256 settleTime = resultTime + 5 minutes;
-
+        // Calculate round timestamps
+        RoundTimestamps memory timestamps = _calculateRoundTimestamps();
+        // Initialize new round
         Round storage round = rounds[currentRoundId];
-        round.base.id = currentRoundId;
-        round.base.startTime = startTime;
-        round.base.endBettingTime = endBettingTime;
-        round.base.resultTime = resultTime;
-        round.base.settleTime = settleTime;
-        round.base.status = RoundStatus.BETTING;
+        _initializeBaseRound(round.base, timestamps);
 
-        emit RoundCreated(currentRoundId, startTime, endBettingTime, resultTime, settleTime);
+        emit RoundCreated(
+            currentRoundId,
+            timestamps.startTime,
+            timestamps.endBettingTime,
+            timestamps.resultTime,
+            timestamps.settleTime
+        );
     }
 
     /**
@@ -209,47 +225,35 @@ contract BitcoinOddEvenBettingPool is
         Round storage round = rounds[_roundId];
         _checkRoundRevealable(round.base);
 
-        // Cache commonly used fields to reduce repeated SLOAD.
-        uint256 oddTotalCounts = round.oddTotalCounts;
-        uint256 totalBetCounts = round.base.totalBetCounts;
-        BetType result = _getBetResultByDigitSum(btcPrice);
-        uint256 winnerTotalCounts = (result == BetType.ODD) ? oddTotalCounts : (totalBetCounts - oddTotalCounts);
+        // Calculate result and winner counts
+        BetType result = _calculateDigitSumResult(btcPrice);
+        uint256 winnerCounts = _calculateWinnerCounts(round, result);
 
-        // Update round data
-        round.base.status = RoundStatus.RESULTED;
-        round.result = result;
-        round.base.resultBtcPrice = btcPrice;
-        round.base.resultTime = block.timestamp;
-        round.base.winnerTotalCounts = winnerTotalCounts;
+        // Update round with results
+        _finalizeRoundResult(round, result, btcPrice, winnerCounts);
 
-        // Emit events
-        emit RoundResulted(_roundId, btcPrice, uint256(result), round.base.winnerTotalCounts);
+        emit RoundResulted(_roundId, btcPrice, uint256(result), winnerCounts);
 
-        // Settle round (ensure _settleRound is safe and reentrancy-guarded if needed)
+        // Initiate settlement
         _settleRound(_roundId);
     }
 
     /**
-     * @notice Determines the result (EVEN or ODD) based on the digit sum of the given number.
-     * @dev Calculates the sum of all digits in the input number, then returns BetType.EVEN if the sum is even, otherwise BetType.ODD.
-     * @param number The number to process (e.g., BTC price).
-     * @return result The BetType (EVEN or ODD) determined by the digit sum parity.
+     * @notice Calculates bet result based on digit sum parity
+     * @dev Optimized algorithm for digit sum calculation
+     * @param number Input number (Bitcoin price)
+     * @return result EVEN if digit sum is even, ODD otherwise
      */
-    function _getBetResultByDigitSum(uint256 number) internal pure returns (BetType result) {
+    function _calculateDigitSumResult(uint256 number) internal pure returns (BetType result) {
         uint256 sum = 0;
+        // Optimized digit sum calculation
         while (number > 0) {
-            sum += number % 10;
-            number /= 10;
+            unchecked {
+                sum += number % 10;
+                number /= 10;
+            }
         }
-        result = (sum % 2 == 0) ? BetType.EVEN : BetType.ODD;
-    }
-
-    /**
-     * @notice Settle a round and distribute rewards. Only callable by owner.
-     * @param _roundId The round to settle.
-     */
-    function settleRound(uint256 _roundId) external onlyOwner whenNotPaused {
-        _settleRound(_roundId);
+        return (sum & 1 == 0) ? BetType.EVEN : BetType.ODD;
     }
 
     /**
@@ -472,6 +476,47 @@ contract BitcoinOddEvenBettingPool is
         emit RoundDurationUpdated(oldDuration, _roundDuration);
     }
 
+    /**
+     * @dev Calculates timestamps for a new round
+     * @return timestamps Structured round timing data
+     */
+    function _calculateRoundTimestamps() internal view returns (RoundTimestamps memory timestamps) {
+        timestamps.startTime = block.timestamp;
+        timestamps.endBettingTime = timestamps.startTime + BETTING_PHASE_DURATION;
+        timestamps.resultTime = timestamps.endBettingTime + WAITING_PHASE_DURATION;
+        timestamps.settleTime = timestamps.resultTime + SETTLEMENT_PHASE_DURATION;
+    }
+
+    /**
+     * @dev Calculates winner counts based on result
+     * @param round Round data
+     * @param result Betting result (EVEN/ODD)
+     * @return winnerCounts Number of winning bets
+     */
+    function _calculateWinnerCounts(Round storage round, BetType result) internal view returns (uint256 winnerCounts) {
+        uint256 oddTotalCounts = round.oddTotalCounts;
+        uint256 totalBetCounts = round.base.totalBetCounts;
+
+        return (result == BetType.ODD) ? oddTotalCounts : (totalBetCounts - oddTotalCounts);
+    }
+
+    /**
+     * @dev Finalizes round with result data
+     * @param round Round to finalize
+     * @param result Betting result
+     * @param btcPrice Bitcoin price used
+     * @param winnerCounts Number of winning bets
+     */
+    function _finalizeRoundResult(Round storage round, BetType result, uint256 btcPrice, uint256 winnerCounts)
+        internal
+    {
+        round.base.status = RoundStatus.RESULTED;
+        round.result = result;
+        round.base.resultBtcPrice = btcPrice;
+        round.base.resultTime = block.timestamp;
+        round.base.winnerTotalCounts = winnerCounts;
+    }
+
     // ---------------------- Chainlink Automation ----------------------
     /**
      * @notice Chainlink Automation check function
@@ -484,6 +529,7 @@ contract BitcoinOddEvenBettingPool is
         external
         view
         override
+        onlyAutomation
         returns (bool upkeepNeeded, bytes memory performData)
     {
         BaseRound memory baseRound = rounds[currentRoundId].base;
@@ -496,7 +542,7 @@ contract BitcoinOddEvenBettingPool is
      *      If performUpkeep is called multiple times, subsequent calls will revert due to status checks.
      * @param performData Encoded action data
      */
-    function performUpkeep(bytes calldata performData) external override {
+    function performUpkeep(bytes calldata performData) external override onlyAutomation {
         _handleAutomation(performData);
     }
 }
