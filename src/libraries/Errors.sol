@@ -63,4 +63,9 @@ library Errors {
 
     error FeeTooHigh(uint256 platformFee, uint256 max);
     error TotalFeesTooHigh(uint256 platformFee, uint256 referral, uint256 maxTotal);
+
+    error InvalidUSDTToken();
+    error InvalidVault();
+    error InvalidMinBetAmount();
+    error InvalidAutomationRegistry();
 }
