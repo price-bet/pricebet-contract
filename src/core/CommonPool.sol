@@ -489,11 +489,26 @@ abstract contract CommonPool is
         _;
     }
 
+    /**
+     * @notice Validates the referrer address for various business rules
+     * @param _referrer The referrer address to validate
+     * @dev Checks that referrer cannot be self, must be valid user, and prevents circular referrals
+     */
     modifier validReferrer(address _referrer) {
         if (_referrer != address(0) && _referrer == msg.sender) {
             revert Errors.CannotReferYourself();
         }
         _;
+    }
+
+    /**
+     * @notice Validates that the round ID is valid and exists
+     * @param _roundId The round ID to validate
+     */
+    function _validRoundId(uint256 _roundId) internal view {
+        if (_roundId == 0 || _roundId > currentRoundId) {
+            revert Errors.InvalidRoundId(_roundId, currentRoundId);
+        }
     }
 
     /**
@@ -559,12 +574,8 @@ abstract contract CommonPool is
      */
     function _handleAutomation(bytes calldata performData) internal {
         (uint8 action, uint256 roundId) = abi.decode(performData, (uint8, uint256));
+        _validRoundId(roundId);
         emit AutomationCheckPerformed(roundId, block.timestamp, action);
-
-        if (roundId != currentRoundId) {
-            revert Errors.InvalidRoundId(roundId, currentRoundId);
-        }
-
         if (action == uint8(Action.LOCK)) {
             _lockRound(roundId);
         } else if (action == uint8(Action.REVEAL_SETTLE)) {

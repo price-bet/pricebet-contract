@@ -48,15 +48,9 @@ contract BitcoinOddEvenBettingPoolStorage is CommonStorage {
      * @param evenTotalCounts The total EVEN bets after this bet.
      * @param oddTotalCounts The total ODD bets after this bet.
      * @param referrer The referrer address (if any).
-     * @param betTime The timestamp of the bet.
      */
     event BetPlaced(
-        uint256 indexed roundId,
-        address indexed user,
-        uint256 evenTotalCounts,
-        uint256 oddTotalCounts,
-        address referrer,
-        uint256 betTime
+        uint256 indexed roundId, address indexed user, uint256 evenTotalCounts, uint256 oddTotalCounts, address referrer
     );
 
     /**
