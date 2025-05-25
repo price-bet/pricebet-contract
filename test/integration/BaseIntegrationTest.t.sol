@@ -48,6 +48,7 @@ abstract contract BaseIntegrationTest is CommonStorage, Test {
     uint256 public constant MIN_BET_PRICE = 1 * 10 ** 6; // 1 USDT
     uint256 public constant MIN_BET_ODDEVEN = 5 * 10 ** 6; // 5 USDT
     uint256 public constant TEST_AMOUNT = 1000 * 10 ** 6; // 1000 USDT for testing
+    uint256 public constant INITIAL_POOL = 2000 * 10 ** 6; // 2000 USDT initial pool amount
 
     /**
      * @notice Loads deployment configuration from JSON file
@@ -115,9 +116,37 @@ abstract contract BaseIntegrationTest is CommonStorage, Test {
     }
 
     /**
+     * @notice Sets up initial pool funding for price prediction pool
+     * @dev Uses replenishPool method to inject initial liquidity
+     */
+    function setupInitialPoolFunding() internal {
+        console.log("Setting up initial pool funding...");
+        console.log("Initial pool amount:", INITIAL_POOL);
+        vm.startPrank(owner);
+        // Mint initial pool amount to owner
+        mockUSDT.mint(owner, INITIAL_POOL);
+        console.log("Minted USDT to owner:", INITIAL_POOL);
+        // Approve vault to spend tokens for replenishPool
+        mockUSDT.approve(address(predictionVault), INITIAL_POOL);
+        console.log("Approved vault to spend:", INITIAL_POOL);
+        // Get vault balance before replenish
+        uint256 vaultBalanceBefore = mockUSDT.balanceOf(address(predictionVault));
+        console.log("Vault balance before replenish:", vaultBalanceBefore);
+        // Call replenishPool to add initial liquidity
+        pool.replenishPool(INITIAL_POOL);
+        console.log("Called pool.replenishPool with amount:", INITIAL_POOL);
+        vm.stopPrank();
+        // Verify the funding
+        uint256 vaultBalanceAfter = mockUSDT.balanceOf(address(predictionVault));
+        console.log("Vault balance after replenish:", vaultBalanceAfter);
+        require(vaultBalanceAfter >= vaultBalanceBefore + INITIAL_POOL, "Pool replenishment failed");
+        console.log("Initial pool funding completed successfully");
+    }
+    /**
      * @notice Sets up test accounts with USDT tokens and approvals
      * @dev Mints test tokens and sets up necessary approvals for testing
      */
+
     function setupTestAccounts() internal {
         address[4] memory testAccounts = [user1, user2, user3, referrer];
 
@@ -152,12 +181,65 @@ abstract contract BaseIntegrationTest is CommonStorage, Test {
 
     /**
      * @notice Base setup function called before each test
-     * @dev Loads deployment config, initializes contracts, and sets up test accounts
+     * @dev Loads deployment config, initializes contracts, sets up funding and test accounts
      */
     function setUp() public virtual {
         loadDeploymentConfig();
         initializeContracts();
+        setupInitialPoolFunding(); // Only for price prediction pool
         setupTestAccounts();
+        // Display final setup status
+        _displaySetupStatus();
+    }
+    /**
+     * @notice Displays setup status and balances
+     * @dev Useful for verifying the setup is correct
+     */
+
+    function _displaySetupStatus() internal view {
+        console.log("=== Setup Status ===");
+        console.log("Prediction Vault Balance:", mockUSDT.balanceOf(address(predictionVault)));
+        if (address(oddEvenVault) != address(0)) {
+            console.log("Odd-Even Vault Balance:", mockUSDT.balanceOf(address(oddEvenVault)));
+        }
+        console.log("User1 Balance:", mockUSDT.balanceOf(user1));
+        console.log("User2 Balance:", mockUSDT.balanceOf(user2));
+        console.log("User3 Balance:", mockUSDT.balanceOf(user3));
+        console.log("Referrer Balance:", mockUSDT.balanceOf(referrer));
+        console.log("Owner Balance:", mockUSDT.balanceOf(owner));
+        console.log("===================");
+    }
+    /**
+     * @notice Helper function to add more liquidity to price prediction pool during testing
+     * @param amount Amount of USDT to add to the pool
+     */
+
+    function _replenishPool(uint256 amount) internal {
+        console.log("Replenishing pool with amount:", amount);
+        vm.startPrank(owner);
+        mockUSDT.mint(owner, amount);
+        mockUSDT.approve(address(predictionVault), amount);
+        uint256 vaultBalanceBefore = mockUSDT.balanceOf(address(predictionVault));
+        pool.replenishPool(amount);
+        uint256 vaultBalanceAfter = mockUSDT.balanceOf(address(predictionVault));
+        console.log("Pool replenished. Vault balance increased by:", vaultBalanceAfter - vaultBalanceBefore);
+        vm.stopPrank();
+    }
+    /**
+     * @notice Helper function to check pool liquidity status
+     * @return vaultBalance Current vault balance
+     * @return poolLiquidity Pool's available liquidity (if method exists)
+     */
+
+    function _checkPoolLiquidity() internal view returns (uint256 vaultBalance, uint256 poolLiquidity) {
+        vaultBalance = mockUSDT.balanceOf(address(predictionVault));
+        try pool.currentInitialPoolAmount() returns (uint256 liquidity) {
+            poolLiquidity = liquidity;
+        } catch {
+            poolLiquidity = vaultBalance; // Fallback to vault balance
+        }
+        console.log("Vault Balance:", vaultBalance);
+        console.log("Available Pool Liquidity:", poolLiquidity);
     }
 
     /**
