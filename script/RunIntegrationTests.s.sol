@@ -17,6 +17,7 @@ contract RunIntegrationTests is Script {
         // Run basic integration tests
         console.log("\n=== Running Basic Integration Tests ===");
         PricePredictionIntegrationTest basicTest = new PricePredictionIntegrationTest();
+        basicTest.setUp();
 
         try basicTest.testDeployedContractsState() {
             console.log("Deployed contracts state test passed");
@@ -33,6 +34,7 @@ contract RunIntegrationTests is Script {
         // Run full round tests
         console.log("\n=== Running Full Round Tests ===");
         FullRoundIntegrationTest fullTest = new FullRoundIntegrationTest();
+        fullTest.setUp();
 
         try fullTest.testCompleteRoundFlow() {
             console.log("Complete round flow test passed");
