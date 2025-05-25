@@ -158,7 +158,7 @@ contract BitcoinOddEvenBettingPool is
 
         // Handle referrer logic
         address fixedReferrer = _getAndBindReferrer(msg.sender, _referrer);
-
+        uint256 betsLength = _bets.length;
         uint256 oddTotalCounts;
         uint256 evenTotalCounts;
         uint256 totalBetCounts;
@@ -166,7 +166,7 @@ contract BitcoinOddEvenBettingPool is
 
         // Efficiently accumulate bet counts and store user bets
         unchecked {
-            for (uint256 i = 0; i < _bets.length; ++i) {
+            for (uint256 i = 0; i < betsLength; ++i) {
                 uint256 betCounts = _bets[i].betCounts;
                 uint256 betValue = _bets[i].betValue;
                 if (betValue == 0) {
@@ -185,7 +185,7 @@ contract BitcoinOddEvenBettingPool is
         round.base.totalBetCounts += totalBetCounts;
         _updateUserProfilesAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
 
-        emit BetPlaced(currentRoundId, msg.sender, evenTotalCounts, oddTotalCounts, fixedReferrer, block.timestamp);
+        emit BetPlaced(currentRoundId, msg.sender, evenTotalCounts, oddTotalCounts, fixedReferrer);
 
         vault.deposit(msg.sender, totalBetCounts * minBetAmount);
     }
@@ -222,6 +222,7 @@ contract BitcoinOddEvenBettingPool is
      * @param btcPrice The Bitcoin price used for result calculation.
      */
     function _processRoundResult(uint256 _roundId, uint256 btcPrice) internal {
+        _validRoundId(_roundId);
         Round storage round = rounds[_roundId];
         _checkRoundRevealable(round.base);
 

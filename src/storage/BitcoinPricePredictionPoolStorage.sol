@@ -33,12 +33,7 @@ abstract contract BitcoinPricePredictionPoolStorage is CommonStorage {
 
     /// @notice Emitted when a user places a bet.
     event BetPlaced(
-        uint256 indexed roundId,
-        address indexed user,
-        uint256 betCounts,
-        uint256 betValue,
-        address referrer,
-        uint256 betTime
+        uint256 indexed roundId, address indexed user, uint256 betCounts, uint256 betValue, address referrer
     );
 
     /// @notice Emitted when the pool is replenished by the owner.

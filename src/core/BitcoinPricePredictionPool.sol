@@ -113,8 +113,11 @@ contract BitcoinPricePredictionPool is
      */
     function _startNewRound() internal override {
         if (currentRoundId > 0) {
-            BaseRound memory lastBaseRound = rounds[currentRoundId].base;
-            _checkLastRoundSettled(lastBaseRound);
+            Round memory currentRound = rounds[currentRoundId];
+            _checkLastRoundSettled(currentRound.base);
+            if (currentRound.isLastRound) {
+                return;
+            }
         }
 
         currentRoundId++;
@@ -126,8 +129,8 @@ contract BitcoinPricePredictionPool is
         }
 
         // Initialize new round
-        RoundTimestamps memory timestamps = _calculateRoundTimestamps();
         Round storage round = rounds[currentRoundId];
+        RoundTimestamps memory timestamps = _calculateRoundTimestamps();
         _initializeBaseRound(round.base, timestamps);
         round.isLastRound = isLastRound;
         round.isClosestMode = isLastRound;
@@ -168,6 +171,7 @@ contract BitcoinPricePredictionPool is
 
         // Handle referrer logic
         address fixedReferrer = _getAndBindReferrer(msg.sender, _referrer);
+        uint256 betsLength = _bets.length;
 
         // Storage pointers for efficient access
         mapping(uint256 => uint256) storage userBetCountsMap = userBetCounts[currentRoundId][msg.sender];
@@ -178,11 +182,11 @@ contract BitcoinPricePredictionPool is
 
         // Use unchecked to save gas (safe if betCounts never overflow uint256)
         unchecked {
-            for (uint256 i = 0; i < _bets.length; ++i) {
+            for (uint256 i = 0; i < betsLength; ++i) {
                 uint256 betValue = _bets[i].betValue;
                 uint256 betCounts = _bets[i].betCounts;
+
                 userBetCountsMap[betValue] += betCounts;
-                // Store each individual bet
                 userBetList.push(Bet({betCounts: betCounts, betValue: betValue}));
 
                 // Track unique bet values for the round
@@ -191,9 +195,8 @@ contract BitcoinPricePredictionPool is
                     roundBetValueArr.push(betValue);
                 }
 
-                // Emit event for each bet
-                emit BetPlaced(currentRoundId, msg.sender, betCounts, betValue, fixedReferrer, block.timestamp);
                 totalBetCounts += betCounts;
+                emit BetPlaced(currentRoundId, msg.sender, betCounts, betValue, fixedReferrer);
             }
         }
 
@@ -211,6 +214,7 @@ contract BitcoinPricePredictionPool is
      * @param _originBtcPrice The result price (Decimals).
      */
     function _processRoundResult(uint256 _roundId, uint256 _originBtcPrice) internal {
+        _validRoundId(_roundId);
         Round storage round = rounds[_roundId];
         _checkRoundRevealable(round.base);
 
@@ -281,7 +285,7 @@ contract BitcoinPricePredictionPool is
      */
     function getResultBtcPrice(uint256 price) public view returns (uint256 resultBtcPrice) {
         uint8 decimals = btcPriceFeed.decimals();
-        require(decimals >= 3, "decimals must be at least 3");
+        require(decimals >= 3 && decimals <= 18, "Unsupported decimals");
         assembly {
             // factor = 10 ** (decimals - 2)
             let shift := sub(decimals, 2)
@@ -308,23 +312,18 @@ contract BitcoinPricePredictionPool is
         uint256 closestDiff = type(uint256).max;
         uint256 closestPredictedPrice = 0;
 
-        address[] memory bettors = roundBettors[_roundId];
         uint256[] memory priceList = roundbetValueList[_roundId];
-        for (uint256 i = 0; i < bettors.length; i++) {
-            address bettor = bettors[i];
-            for (uint256 j = 0; j < priceList.length; j++) {
-                uint256 betPrice = priceList[j];
-                // Check if this bettor has placed any bet on this price
-                if (userBetCounts[_roundId][bettor][betPrice] > 0) {
-                    uint256 diff = betPrice > _resultPrice ? betPrice - _resultPrice : _resultPrice - betPrice;
-                    // Update if closer, or equally close but smaller price
-                    if (diff < closestDiff || (diff == closestDiff && betPrice < closestPredictedPrice)) {
-                        closestDiff = diff;
-                        closestPredictedPrice = betPrice;
-                    }
-                }
+        // Single pass through unique prices only
+        for (uint256 i = 0; i < priceList.length; i++) {
+            uint256 betPrice = priceList[i];
+            uint256 diff = betPrice > _resultPrice ? betPrice - _resultPrice : _resultPrice - betPrice;
+
+            if (diff < closestDiff || (diff == closestDiff && betPrice < closestPredictedPrice)) {
+                closestDiff = diff;
+                closestPredictedPrice = betPrice;
             }
         }
+
         closestPriceDiff[_roundId] = closestDiff;
         closestPrice[_roundId] = closestPredictedPrice;
     }
@@ -465,18 +464,17 @@ contract BitcoinPricePredictionPool is
     function replenishPool(uint256 _amount) external nonReentrant onlyOwner whenNotPaused {
         require(_amount > 0, "Amount must be greater than 0");
         vault.deposit(msg.sender, _amount);
-
         currentInitialPoolAmount += _amount;
-
         emit PoolReplenished(_amount, IERC20(usdtToken).balanceOf(address(vault)));
     }
 
     /**
      * @notice Set a round as the last round (only callable by owner).
-     * @param roundId The round ID to mark as last.
+     * @param _roundId The round ID to mark as last.
      */
-    function setLastRound(uint256 roundId) external onlyOwner whenNotPaused {
-        rounds[roundId].isLastRound = true;
+    function setLastRound(uint256 _roundId) external onlyOwner whenNotPaused {
+        _validRoundId(_roundId);
+        rounds[_roundId].isLastRound = true;
     }
 
     /**
