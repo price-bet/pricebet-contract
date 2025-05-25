@@ -25,7 +25,7 @@ contract RunIntegrationTests is Script {
             console.log("Deployed contracts state test failed");
         }
 
-        try basicTest.testPlaceBetsIntegration() {
+        try basicTest.runAllTests() {
             console.log("Place bets integration test passed");
         } catch {
             console.log("Place bets integration test failed");

@@ -6,11 +6,6 @@
 RPC_URL ?= test
 VERBOSITY ?= -vvvv
 
-# Run all integration tests
-test:
-	@echo "=== Running Integration Tests ==="
-	forge script script/RunIntegrationTests.s.sol:RunIntegrationTests --rpc-url $(RPC_URL) --broadcast $(VERBOSITY)
-
 # Run tests on local Anvil environment
 test-local:
 	@echo "=== Running Integration Tests on Local Environment ==="
@@ -20,6 +15,11 @@ test-local:
 test-dry:
 	@echo "=== Running Integration Tests (No Transaction Broadcasting) ==="
 	forge script script/RunIntegrationTests.s.sol:RunIntegrationTests --rpc-url $(RPC_URL) $(VERBOSITY)
+
+getCurrentRoundInfo:
+	@echo "=== Getting Current Round Information ==="
+	$(eval POOL_ADDRESS=$(shell jq -r '.pricePrediction.pool' script/deployments/deployedContracts.json))
+	cast call $(POOL_ADDRESS) "getCurrentRoundInfo()(uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint8,bool,bool)" --rpc-url $(RPC_URL)
 
 # Help command
 help:
