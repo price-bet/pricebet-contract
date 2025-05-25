@@ -2,13 +2,13 @@
 pragma solidity ^0.8.20;
 
 import "forge-std/Test.sol";
-import "../src/core/Vault.sol";
-import "../src/core/BitcoinPricePredictionPool.sol";
-import "../src/libraries/Errors.sol";
-import "../src/storage/BitcoinPricePredictionPoolStorage.sol";
-import {CommonStorage} from "../src/storage/CommonStorage.sol";
-import "./mocks/MockUSDT.sol";
-import "./mocks/MockOracle.sol";
+import "src/core/Vault.sol";
+import "src/core/BitcoinPricePredictionPool.sol";
+import "src/libraries/Errors.sol";
+import "src/storage/BitcoinPricePredictionPoolStorage.sol";
+import {CommonStorage} from "src/storage/CommonStorage.sol";
+import "../mocks/MockUSDT.sol";
+import "../mocks/MockOracle.sol";
 
 /**
  * @title BitcoinPricePredictionPoolTest
