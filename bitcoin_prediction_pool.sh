@@ -18,11 +18,11 @@ if [ -f .env ]; then
 fi
 
 format_timestamp() {
-  timestamp=$1
+  timestamp="$1"
   if [[ "$OSTYPE" == "darwin"* ]]; then
-    date -r $timestamp "+%Y-%m-%d %H:%M:%S"
+    date -r "$timestamp" "+%Y-%m-%d %H:%M:%S"
   else
-    date -d @$timestamp "+%Y-%m-%d %H:%M:%S"
+    date -d "@$timestamp" "+%Y-%m-%d %H:%M:%S"
   fi
 }
 # 从JSON文件加载合约地址
@@ -193,10 +193,10 @@ check_round_status() {
   IS_LAST_ROUND=$(echo "$ROUND_INFO" | awk 'NR==10')
   IS_CLOSEST_MODE=$(echo "$ROUND_INFO" | awk 'NR==11')
 
-  START_TIME_FORMATTED=$(format_timestamp $START_TIME)
-  END_BETTING_TIME_FORMATTED=$(format_timestamp $END_BETTING_TIME)
-  RESULT_TIME_FORMATTED=$(format_timestamp $RESULT_TIME)
-  SETTLE_TIME_FORMATTED=$(format_timestamp $SETTLE_TIME)
+  START_TIME_FORMATTED=$(format_timestamp "$START_TIME")
+  END_BETTING_TIME_FORMATTED=$(format_timestamp "$END_BETTING_TIME")
+  RESULT_TIME_FORMATTED=$(format_timestamp "$RESULT_TIME")
+  SETTLE_TIME_FORMATTED=$(format_timestamp "$SETTLE_TIME")
   echo "回合开始时间: $START_TIME ($START_TIME_FORMATTED)"
   echo "投注结束时间: $END_BETTING_TIME ($END_BETTING_TIME_FORMATTED)"
   echo "结果时间: $RESULT_TIME ($RESULT_TIME_FORMATTED)"
@@ -210,15 +210,15 @@ check_round_status() {
 
   # 获取当前时间
   CURRENT_TIME=$(date +%s)
-  CURRENT_TIME_FORMATTED=$(format_timestamp $CURRENT_TIME)
+  CURRENT_TIME_FORMATTED=$(format_timestamp "$CURRENT_TIME")
   echo "当前时间: $CURRENT_TIME ($CURRENT_TIME_FORMATTED)"
 
   # 显示阶段信息
-  if [ $CURRENT_TIME -lt $END_BETTING_TIME ]; then
+  if [ "$CURRENT_TIME" -lt "$END_BETTING_TIME" ]; then
     echo "当前阶段: 投注中 (距离结束还有 $((END_BETTING_TIME - CURRENT_TIME)) 秒)"
-  elif [ $CURRENT_TIME -lt $RESULT_TIME ]; then
+  elif [ "$CURRENT_TIME" -lt "$RESULT_TIME" ]; then
     echo "当前阶段: 已锁定 (距离结果时间还有 $((RESULT_TIME - CURRENT_TIME)) 秒)"
-  elif [ $CURRENT_TIME -lt $SETTLE_TIME ]; then
+  elif [ "$CURRENT_TIME" -lt "$SETTLE_TIME" ]; then
     echo "当前阶段: 已出结果 (距离结算时间还有 $((SETTLE_TIME - CURRENT_TIME)) 秒)"
   else
     echo "当前阶段: 已结算"
@@ -345,7 +345,7 @@ lock_round() {
 
   # 检查是否已到锁定时间
   CURRENT_TIME=$(date +%s)
-  if [ $CURRENT_TIME -lt $END_BETTING_TIME ]; then
+  if [ "$CURRENT_TIME" -lt "$END_BETTING_TIME" ]; then
     echo "警告: 当前时间 $CURRENT_TIME 还未到投注结束时间 $END_BETTING_TIME"
     echo "是否继续? (y/n)"
     read CONFIRM
@@ -394,7 +394,7 @@ submit_result() {
 
   # 检查是否已到结果时间
   CURRENT_TIME=$(date +%s)
-  if [ $CURRENT_TIME -lt $RESULT_TIME ]; then
+  if [ "$CURRENT_TIME" -lt "$RESULT_TIME" ]; then
     echo "警告: 当前时间 $CURRENT_TIME 还未到结果时间 $RESULT_TIME"
     echo "是否继续? (y/n)"
     read CONFIRM
