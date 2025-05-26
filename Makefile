@@ -9,7 +9,7 @@ VERBOSITY ?= -vvvv
 # Run tests on local Anvil environment
 test-local:
 	@echo "=== Running Integration Tests on Local Environment ==="
-	forge script script/RunIntegrationTests.s.sol:RunIntegrationTests --rpc-url http://localhost:8545 --broadcast $(VERBOSITY)
+	forge script script/RunIntegrationTests.s.sol:RunIntegrationTests --rpc-url http://localhost:8545 --broadcast --unlocked $(VERBOSITY)
 
 # Run tests without broadcasting transactions (dry run)
 test-dry:
@@ -19,7 +19,10 @@ test-dry:
 getCurrentRoundInfo:
 	@echo "=== Getting Current Round Information ==="
 	$(eval POOL_ADDRESS=$(shell jq -r '.pricePrediction.pool' script/deployments/deployedContracts.json))
+	cast call $(POOL_ADDRESS) "currentInitialPoolAmount()" --rpc-url $(RPC_URL)
+
 	cast call $(POOL_ADDRESS) "getCurrentRoundInfo()(uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint8,bool,bool)" --rpc-url $(RPC_URL)
+
 
 # Help command
 help:
