@@ -6,7 +6,7 @@ PROJECT_ROOT=$(pwd)
 DEPLOYMENT_JSON="$PROJECT_ROOT/script/deployments/deployedContracts.json"
 
 # 默认私钥设置（仅用于测试环境，生产环境请使用环境变量）
-DEFAULT_PRIVATE_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+DEFAULT_PRIVATE_KEY="0x2a871d0798f97d79848a013d4936a73bf4cc922c825d33c1cf7073dff6d409c6"
 DEFAULT_USER1_PRIVATE_KEY="0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
 DEFAULT_USER2_PRIVATE_KEY="0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"
 DEFAULT_USER3_PRIVATE_KEY="0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6"
@@ -18,7 +18,15 @@ if [ -f .env ]; then
 fi
 
 format_timestamp() {
-  timestamp="$1"
+  if [[ "$1" =~ e ]]; then
+    timestamp=$(echo "$1" | awk '{printf "%.0f", $1}')
+  else
+    timestamp=$(echo "$1" | grep -o '^[0-9]*')
+  fi
+  if [ -z "$timestamp" ]; then
+    echo "无效时间戳"
+    return 1
+  fi
   if [[ "$OSTYPE" == "darwin"* ]]; then
     date -r "$timestamp" "+%Y-%m-%d %H:%M:%S"
   else
@@ -182,14 +190,14 @@ check_round_status() {
 
   # 获取回合状态
   ROUND_INFO=$(cast call $POOL_ADDRESS "getRoundInfo(uint256)(uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint8,bool,bool)" $CURRENT_ROUND --rpc-url $RPC_URL)
-  START_TIME=$(echo "$ROUND_INFO" | awk 'NR==2')
-  END_BETTING_TIME=$(echo "$ROUND_INFO" | awk 'NR==3')
-  RESULT_TIME=$(echo "$ROUND_INFO" | awk 'NR==4')
-  SETTLE_TIME=$(echo "$ROUND_INFO" | awk 'NR==5')
-  RESULT_BTC_PRICE=$(echo "$ROUND_INFO" | awk 'NR==6')
-  TOTAL_BET_COUNTS=$(echo "$ROUND_INFO" | awk 'NR==7')
-  WINNER_TOTAL_COUNTS=$(echo "$ROUND_INFO" | awk 'NR==8')
-  STATUS=$(echo "$ROUND_INFO" | awk 'NR==9')
+  START_TIME=$(echo "$ROUND_INFO" | awk 'NR==2 {printf "%.0f", $1}')
+  END_BETTING_TIME=$(echo "$ROUND_INFO" | awk 'NR==3 {printf "%.0f", $1}')
+  RESULT_TIME=$(echo "$ROUND_INFO" | awk 'NR==4 {printf "%.0f", $1}')
+  SETTLE_TIME=$(echo "$ROUND_INFO" | awk 'NR==5 {printf "%.0f", $1}')
+  RESULT_BTC_PRICE=$(echo "$ROUND_INFO" | awk 'NR==6 {printf "%.0f", $1}')
+  TOTAL_BET_COUNTS=$(echo "$ROUND_INFO" | awk 'NR==7 {printf "%.0f", $1}')
+  WINNER_TOTAL_COUNTS=$(echo "$ROUND_INFO" | awk 'NR==8 {printf "%.0f", $1}')
+  STATUS=$(echo "$ROUND_INFO" | awk 'NR==9 {printf "%.0f", $1}')
   IS_LAST_ROUND=$(echo "$ROUND_INFO" | awk 'NR==10')
   IS_CLOSEST_MODE=$(echo "$ROUND_INFO" | awk 'NR==11')
 
@@ -250,11 +258,11 @@ check_user_status() {
 
   # 获取用户奖励信息
   USER_REWARDS=$(cast call $POOL_ADDRESS "getUserRewards(address)(uint256,uint256,uint256,uint256,uint256)" $USER_ADDRESS --rpc-url $RPC_URL)
-  TOTAL_REWARD=$(echo "$USER_REWARDS" | awk 'NR==1')
-  BETTOR_REWARD=$(echo "$USER_REWARDS" | awk 'NR==2')
-  WINNER_REWARD=$(echo "$USER_REWARDS" | awk 'NR==3')
-  REFERRER_REWARD=$(echo "$USER_REWARDS" | awk 'NR==4')
-  REFERRER_BET_REWARD=$(echo "$USER_REWARDS" | awk 'NR==5')
+  TOTAL_REWARD=$(echo "$USER_REWARDS" | awk 'NR==1 {printf "%.0f", $1}')
+  BETTOR_REWARD=$(echo "$USER_REWARDS" | awk 'NR==2 {printf "%.0f", $1}')
+  WINNER_REWARD=$(echo "$USER_REWARDS" | awk 'NR==3 {printf "%.0f", $1}')
+  REFERRER_REWARD=$(echo "$USER_REWARDS" | awk 'NR==4 {printf "%.0f", $1}')
+  REFERRER_BET_REWARD=$(echo "$USER_REWARDS" | awk 'NR==5 {printf "%.0f", $1}')
 
   echo "总奖励: $TOTAL_REWARD"
   echo "投注者奖励: $BETTOR_REWARD"
@@ -265,6 +273,7 @@ check_user_status() {
   # 获取用户USDT余额
   if [ ! -z "$USDT_ADDRESS" ]; then
     USER_BALANCE=$(cast call $USDT_ADDRESS "balanceOf(address)(uint256)" $USER_ADDRESS --rpc-url $RPC_URL)
+    USER_BALANCE=$(echo "$USER_BALANCE" | awk '{printf "%.0f", $1}')
     echo "USDT余额: $USER_BALANCE"
   fi
 
@@ -334,8 +343,8 @@ lock_round() {
   # 获取当前回合信息
   CURRENT_ROUND=$(cast call $POOL_ADDRESS "currentRoundId()" --rpc-url $RPC_URL)
   ROUND_INFO=$(cast call $POOL_ADDRESS "getRoundInfo(uint256)(uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint8,bool,bool)" $CURRENT_ROUND --rpc-url $RPC_URL)
-  END_BETTING_TIME=$(echo "$ROUND_INFO" | awk 'NR==3')
-  STATUS=$(echo "$ROUND_INFO" | awk 'NR==9')
+  END_BETTING_TIME=$(echo "$ROUND_INFO" | awk 'NR==3 {printf "%.0f", $1}')
+  STATUS=$(echo "$ROUND_INFO" | awk 'NR==9 {printf "%.0f", $1}')
 
   # 检查回合状态
   if [ "$STATUS" != "0" ]; then
@@ -383,8 +392,8 @@ submit_result() {
   # 获取当前回合信息
   CURRENT_ROUND=$(cast call $POOL_ADDRESS "currentRoundId()" --rpc-url $RPC_URL)
   ROUND_INFO=$(cast call $POOL_ADDRESS "getRoundInfo(uint256)(uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint8,bool,bool)" $CURRENT_ROUND --rpc-url $RPC_URL)
-  RESULT_TIME=$(echo "$ROUND_INFO" | awk 'NR==4')
-  STATUS=$(echo "$ROUND_INFO" | awk 'NR==9')
+  RESULT_TIME=$(echo "$ROUND_INFO" | awk 'NR==4 {printf "%.0f", $1}')
+  STATUS=$(echo "$ROUND_INFO" | awk 'NR==9 {printf "%.0f", $1}')
 
   # 检查回合状态
   if [ "$STATUS" != "1" ]; then
@@ -450,7 +459,7 @@ claim_reward() {
 
   # 获取用户奖励信息
   USER_REWARDS=$(cast call $POOL_ADDRESS "getUserRewards(address)(uint256,uint256,uint256,uint256,uint256)" $USER_ADDRESS --rpc-url $RPC_URL)
-  TOTAL_REWARD=$(echo "$USER_REWARDS" | awk 'NR==1')
+  TOTAL_REWARD=$(echo "$USER_REWARDS" | awk 'NR==1 {printf "%.0f", $1}')
 
   if [ "$TOTAL_REWARD" = "0" ]; then
     echo "用户没有可领取的奖励"
