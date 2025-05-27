@@ -50,7 +50,7 @@ contract PricePredictionIntegrationTest is BaseIntegrationTest {
         }
         // Approve spending
         vm.prank(user1);
-        mockUSDT.approve(address(pool), MIN_BET_PRICE);
+        mockUSDT.approve(address(predictionVault), MIN_BET_PRICE);
 
         // Place bet as user1
         vm.prank(user1);
@@ -98,7 +98,7 @@ contract PricePredictionIntegrationTest is BaseIntegrationTest {
         }
         // Approve spending
         vm.prank(user2);
-        mockUSDT.approve(address(pool), totalBetAmount);
+        mockUSDT.approve(address(predictionVault), totalBetAmount);
         // Place bets with referrer
         vm.prank(user2);
         pool.placeBets(bets, referrer);
