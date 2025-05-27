@@ -12,6 +12,9 @@ DEFAULT_USER2_PRIVATE_KEY="0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb
 DEFAULT_USER3_PRIVATE_KEY="0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6"
 DEFAULT_REFERRER_PRIVATE_KEY="0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a"
 
+USDT_DECIMALS=6
+ONE_USDT=$((10**USDT_DECIMALS))
+MINT_AMOUNT=$((10000 * ONE_USDT))  # 10000 USDT
 # 加载环境变量
 if [ -f .env ]; then
   source .env
@@ -132,6 +135,120 @@ USER2_ADDRESS=${USER2_ADDRESS:-"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"}
 USER3_ADDRESS=${USER3_ADDRESS:-"0x90F79bf6EB2c4f870365E785982E1f101E93b906"}
 REFERRER_ADDRESS=${REFERRER_ADDRESS:-"0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65"}
 
+mint_usdt_to_user() {
+  local USER_ADDRESS=$1
+  local AMOUNT=${2:-$MINT_AMOUNT}
+  echo "🪙 为用户 $USER_ADDRESS 铸造 $((AMOUNT / ONE_USDT)) USDT"
+  local CURRENT_BALANCE=$(cast call $USDT_ADDRESS "balanceOf(address)" $USER_ADDRESS --rpc-url $RPC_URL)
+  local CURRENT_BALANCE_DEC=$(cast to-dec $CURRENT_BALANCE 2>/dev/null || echo "0")
+  local CURRENT_BALANCE_READABLE=$((CURRENT_BALANCE_DEC / ONE_USDT))
+  echo "  当前余额: $CURRENT_BALANCE_READABLE USDT"
+  if [ $CURRENT_BALANCE_DEC -ge $AMOUNT ]; then
+    echo "  ✅ 余额充足，跳过铸造"
+    return 0
+  fi
+  echo "  🔨 尝试铸造USDT..."
+  local MINT_RESULT=$(cast send $USDT_ADDRESS \
+    "mint(address,uint256)" \
+    $USER_ADDRESS \
+    $AMOUNT \
+    --private-key $PRIVATE_KEY \
+    --rpc-url $RPC_URL 2>&1)
+  if echo "$MINT_RESULT" | grep -q "status.*1"; then
+    echo "  ✅ 铸造成功"
+    return 0
+  fi
+  echo "  🔄 尝试从owner转账..."
+  local OWNER_ADDRESS=$(cast wallet address --private-key $PRIVATE_KEY)
+  local OWNER_BALANCE=$(cast call $USDT_ADDRESS "balanceOf(address)" $OWNER_ADDRESS --rpc-url $RPC_URL)
+  local OWNER_BALANCE_DEC=$(cast to-dec $OWNER_BALANCE 2>/dev/null || echo "0")
+  if [ $OWNER_BALANCE_DEC -ge $AMOUNT ]; then
+    local TRANSFER_RESULT=$(cast send $USDT_ADDRESS \
+      "transfer(address,uint256)" \
+      $USER_ADDRESS \
+      $AMOUNT \
+      --private-key $PRIVATE_KEY \
+      --rpc-url $RPC_URL 2>&1)
+    if echo "$TRANSFER_RESULT" | grep -q "status.*1"; then
+      echo "  ✅ 转账成功"
+      return 0
+    fi
+  fi
+  echo "  🔄 尝试先给owner铸造..."
+  local MINT_TO_OWNER=$(cast send $USDT_ADDRESS \
+    "mint(uint256)" \
+    $AMOUNT \
+    --private-key $PRIVATE_KEY \
+    --rpc-url $RPC_URL 2>&1)
+  if echo "$MINT_TO_OWNER" | grep -q "status.*1"; then
+    echo "  ✅ 给owner铸造成功，现在转账..."
+    local TRANSFER_RESULT=$(cast send $USDT_ADDRESS \
+      "transfer(address,uint256)" \
+      $USER_ADDRESS \
+      $AMOUNT \
+      --private-key $PRIVATE_KEY \
+      --rpc-url $RPC_URL 2>&1)
+    if echo "$TRANSFER_RESULT" | grep -q "status.*1"; then
+      echo "  ✅ 转账成功"
+      return 0
+    fi
+  fi
+  echo "  ❌ 所有铸造方法都失败了"
+  return 1
+}
+approve_usdt_to_vault() {
+  local USER_ADDRESS=$1
+  local USER_PRIVATE_KEY=$2
+  local VAULT_ADDRESS=$3
+  local AMOUNT=${4:-$((1000000 * ONE_USDT))}  # 默认授权1百万USDT
+  echo "🔐 为用户 $USER_ADDRESS 授权 $((AMOUNT / ONE_USDT)) USDT 给vault $VAULT_ADDRESS"
+  local CURRENT_ALLOWANCE=$(cast call $USDT_ADDRESS "allowance(address,address)" $USER_ADDRESS $VAULT_ADDRESS --rpc-url $RPC_URL)
+  local CURRENT_ALLOWANCE_DEC=$(cast to-dec $CURRENT_ALLOWANCE 2>/dev/null || echo "0")
+  local CURRENT_ALLOWANCE_READABLE=$((CURRENT_ALLOWANCE_DEC / ONE_USDT))
+  echo "  当前授权额度: $CURRENT_ALLOWANCE_READABLE USDT"
+  if [ $CURRENT_ALLOWANCE_DEC -ge $AMOUNT ]; then
+    echo "  ✅ 授权额度充足，跳过授权"
+    return 0
+  fi
+  echo "  🔓 执行授权..."
+  local APPROVE_RESULT=$(cast send $USDT_ADDRESS \
+    "approve(address,uint256)" \
+    $VAULT_ADDRESS \
+    $AMOUNT \
+    --private-key $USER_PRIVATE_KEY \
+    --rpc-url $RPC_URL 2>&1)
+  if echo "$APPROVE_RESULT" | grep -q "status.*1"; then
+    echo "  ✅ 授权成功"
+    return 0
+  else
+    echo "  ❌ 授权失败: $APPROVE_RESULT"
+    return 1
+  fi
+}
+prepare_user_account() {
+  local USER_ADDRESS=$1
+  local USER_PRIVATE_KEY=$2
+  local VAULT_ADDRESS=$3
+  echo "🔧 准备用户账户: $USER_ADDRESS"
+  if ! mint_usdt_to_user $USER_ADDRESS $MINT_AMOUNT; then
+    echo "❌ 为用户 $USER_ADDRESS 铸造USDT失败"
+    return 1
+  fi
+  if ! approve_usdt_to_vault $USER_ADDRESS $USER_PRIVATE_KEY $VAULT_ADDRESS; then
+    echo "❌ 为用户 $USER_ADDRESS 授权vault失败"
+    return 1
+  fi
+  local FINAL_BALANCE=$(cast call $USDT_ADDRESS "balanceOf(address)" $USER_ADDRESS --rpc-url $RPC_URL)
+  local FINAL_BALANCE_DEC=$(cast to-dec $FINAL_BALANCE)
+  local FINAL_BALANCE_READABLE=$((FINAL_BALANCE_DEC / ONE_USDT))
+  local FINAL_ALLOWANCE=$(cast call $USDT_ADDRESS "allowance(address,address)" $USER_ADDRESS $VAULT_ADDRESS --rpc-url $RPC_URL)
+  local FINAL_ALLOWANCE_DEC=$(cast to-dec $FINAL_ALLOWANCE)
+  local FINAL_ALLOWANCE_READABLE=$((FINAL_ALLOWANCE_DEC / ONE_USDT))
+  echo "  ✅ 用户准备完成:"
+  echo "     USDT余额: $FINAL_BALANCE_READABLE USDT"
+  echo "     Vault授权: $FINAL_ALLOWANCE_READABLE USDT"
+  return 0
+}
 # 显示帮助信息
 show_help() {
   echo "比特币价格预测池操作脚本"
@@ -146,6 +263,8 @@ show_help() {
   echo "  submit-result <价格>  提交回合结果"
   echo "  claim-reward <地址>   领取用户奖励"
   echo "  check-round           查询当前回合状态"
+  echo "  prepare-users         为所有用户准备账户（铸造USDT+授权）"
+  echo "  mint-usdt <地址>      为指定用户铸造USDT"
   echo ""
   echo "选项:"
   echo "  -h, --help            显示帮助信息"
@@ -174,6 +293,14 @@ check_required_vars() {
 
   if [ -z "$POOL_ADDRESS" ]; then
     echo "错误: 未设置 POOL_ADDRESS"
+    exit 1
+  fi
+  if [ -z "$USDT_ADDRESS" ]; then
+    echo "错误: 未设置 USDT_ADDRESS"
+    exit 1
+  fi
+  if [ -z "$PREDICTION_VAULT_ADDRESS" ]; then
+    echo "错误: 未设置 PREDICTION_VAULT_ADDRESS"
     exit 1
   fi
 }
@@ -274,7 +401,12 @@ check_user_status() {
   if [ ! -z "$USDT_ADDRESS" ]; then
     USER_BALANCE=$(cast call $USDT_ADDRESS "balanceOf(address)(uint256)" $USER_ADDRESS --rpc-url $RPC_URL)
     USER_BALANCE=$(echo "$USER_BALANCE" | awk '{printf "%.0f", $1}')
-    echo "USDT余额: $USER_BALANCE"
+    USER_BALANCE_READABLE=$((USER_BALANCE / ONE_USDT))
+    echo "USDT余额: $USER_BALANCE_READABLE USDT"
+    USER_ALLOWANCE=$(cast call $USDT_ADDRESS "allowance(address,address)" $USER_ADDRESS $PREDICTION_VAULT_ADDRESS --rpc-url $RPC_URL)
+    USER_ALLOWANCE=$(echo "$USER_ALLOWANCE" | awk '{printf "%.0f", $1}')
+    USER_ALLOWANCE_READABLE=$((USER_ALLOWANCE / ONE_USDT))
+    echo "Vault授权额度: $USER_ALLOWANCE_READABLE USDT"
   fi
 
   echo "===== 用户状态查询完毕 ====="
@@ -317,6 +449,12 @@ place_bet() {
   echo "投注数量: $BET_COUNT"
   echo "推荐人: $REFERRER"
 
+  echo "🔧 准备用户账户..."
+  if ! prepare_user_account $USER_ADDRESS $USER_PRIVATE_KEY $PREDICTION_VAULT_ADDRESS; then
+    echo "❌ 准备用户账户失败"
+    exit 1
+  fi
+  echo "🎲 执行下注..."
   # 构造投注数据
   # placeBets(Bet[],address)
   # Bet 结构: {uint256 betCounts, uint256 betValue}
@@ -475,6 +613,28 @@ claim_reward() {
   echo "===== 奖励已领取 ====="
 }
 
+prepare_all_users() {
+  check_required_vars
+  echo "===== 为所有用户准备账户 ====="
+  local USERS=(
+    "$USER1_ADDRESS:$USER1_PRIVATE_KEY"
+    "$USER2_ADDRESS:$USER2_PRIVATE_KEY" 
+    "$USER3_ADDRESS:$USER3_PRIVATE_KEY"
+    "$REFERRER_ADDRESS:$REFERRER_PRIVATE_KEY"
+  )
+  for USER_INFO in "${USERS[@]}"; do
+    IFS=':' read -r USER_ADDR USER_KEY <<< "$USER_INFO"
+    echo ""
+    echo "🔧 准备用户: $USER_ADDR"
+    if ! prepare_user_account "$USER_ADDR" "$USER_KEY" "$PREDICTION_VAULT_ADDRESS"; then
+      echo "❌ 准备用户 $USER_ADDR 失败"
+      return 1
+    fi
+  done
+  echo ""
+  echo "✅ 所有用户账户准备完成"
+  echo "===== 用户准备完毕 ====="
+}
 # 执行完整回合流程
 run_full_round() {
   check_required_vars
@@ -485,6 +645,8 @@ run_full_round() {
   fi
 
   echo "===== 执行比特币价格预测池完整回合流程 ====="
+  echo "0. 准备所有用户账户..."
+  prepare_all_users
 
   # 1. 用户1下注
   echo "1. 用户1下注..."
@@ -623,6 +785,16 @@ main() {
         COMMAND="check-round"
         shift
         ;;
+      prepare-users)
+        COMMAND="prepare-users"
+        shift
+        ;;
+      mint-usdt)
+        COMMAND="mint-usdt"
+        shift
+        USER_ADDRESS="$1"
+        shift
+        ;;
       forge-script)
         COMMAND="forge-script"
         shift
@@ -667,6 +839,17 @@ main() {
       ;;
     "check-round")
       check_round_status
+      ;;
+    "prepare-users")
+      prepare_all_users
+      ;;
+    "mint-usdt")
+      if [ -z "$USER_ADDRESS" ]; then
+        echo "错误: 未提供用户地址"
+        echo "用法: $0 mint-usdt <用户地址>"
+        exit 1
+      fi
+      mint_usdt_to_user "$USER_ADDRESS"
       ;;
     "forge-script")
       run_forge_script "$SCRIPT_PATH" "$FUNCTION_SIG"
