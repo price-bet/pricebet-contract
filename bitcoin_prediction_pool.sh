@@ -380,7 +380,7 @@ check_user_status() {
   echo "当前回合ID: $CURRENT_ROUND"
 
   # 获取用户投注信息
-  USER_BETS=$(cast call $POOL_ADDRESS "getUserBets(address,uint256)(uint256[])" $USER_ADDRESS $CURRENT_ROUND --rpc-url $RPC_URL)
+  USER_BETS=$(cast call $POOL_ADDRESS "getUserBets(uint256,address)(uint256[])" $CURRENT_ROUND $USER_ADDRESS  --rpc-url $RPC_URL)
   echo "用户投注值: $USER_BETS"
 
   # 获取用户奖励信息
@@ -618,7 +618,7 @@ prepare_all_users() {
   echo "===== 为所有用户准备账户 ====="
   local USERS=(
     "$USER1_ADDRESS:$USER1_PRIVATE_KEY"
-    "$USER2_ADDRESS:$USER2_PRIVATE_KEY" 
+    "$USER2_ADDRESS:$USER2_PRIVATE_KEY"
     "$USER3_ADDRESS:$USER3_PRIVATE_KEY"
     "$REFERRER_ADDRESS:$REFERRER_PRIVATE_KEY"
   )
