@@ -18,6 +18,18 @@ remappings = [
       "@chainlink/contracts/=lib/chainlink/contracts/",
 ]
 
+test = "test"
+ignored_warnings_from = [
+    "/test"
+]
+
+[profile.integration]
+test = "test"
+match_path = "test/integration/*"
+
+[profile.all]
+test = "test"
+
 [profile.ci]
 verbosity = 4
 

@@ -2,13 +2,13 @@
 pragma solidity ^0.8.20;
 
 import "forge-std/Test.sol";
-import "../src/core/Vault.sol";
-import "../src/core/BitcoinOddEvenBettingPool.sol";
-import {Errors} from "../src/libraries/Errors.sol";
-import "./mocks/MockUSDT.sol";
-import "./mocks/MockOracle.sol";
-import {BitcoinOddEvenBettingPoolStorage} from "../src/storage/BitcoinOddEvenBettingPoolStorage.sol";
-import {CommonStorage} from "../src/storage/CommonStorage.sol";
+import "src/core/Vault.sol";
+import "src/core/BitcoinOddEvenBettingPool.sol";
+import {Errors} from "src/libraries/Errors.sol";
+import "../mocks/MockUSDT.sol";
+import "../mocks/MockOracle.sol";
+import {BitcoinOddEvenBettingPoolStorage} from "src/storage/BitcoinOddEvenBettingPoolStorage.sol";
+import {CommonStorage} from "src/storage/CommonStorage.sol";
 
 /**
  * @title BitcoinOddEvenBettingPoolTest
