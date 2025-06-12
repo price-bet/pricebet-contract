@@ -313,7 +313,7 @@ contract BitcoinOddEvenBettingPool is
                     reward.totalWins += 1;
 
                     vault.unlockBet(bettor, winnerReward);
-                    emit RewardBooked(roundId, bettor, winnerReward, "Winner");
+                    emit RewardBooked(roundId, bettor, winnerReward, "Winner", bettor);
                 }
             }
 
@@ -332,7 +332,7 @@ contract BitcoinOddEvenBettingPool is
                     refRewardStruct.pendingRewards += refReward;
                     totalReferralReward += refReward;
                     vault.unlockBet(referrer, refReward);
-                    emit RewardBooked(roundId, referrer, refReward, "ReferralBet");
+                    emit RewardBooked(roundId, referrer, refReward, "ReferralBet", bettor);
                 }
             }
         }
@@ -341,6 +341,7 @@ contract BitcoinOddEvenBettingPool is
         if (platformFee > 0) {
             vault.unlockBet(owner(), platformFee);
             totalPlatformFees += platformFee;
+            emit RewardBooked(roundId, owner(), platformFee, "PlatformFee", address(0));
         }
     }
 
