@@ -378,10 +378,10 @@ parse_oddeven_user_bets() {
   fi
 
   echo "原始返回数据: $RAW_DATA"
-  
+
   # 移除 0x 前缀
   local HEX_DATA=${RAW_DATA#0x}
-  
+
   # 检查数据长度，判断是简单结构还是复杂结构
   if [ ${#HEX_DATA} -eq 128 ]; then
     # 简单结构：(uint256 oddBets, uint256 evenBets)
@@ -399,20 +399,20 @@ parse_oddeven_user_bets() {
 parse_simple_oddeven_bets() {
   local RAW_DATA="$1"
   local HEX_DATA=${RAW_DATA#0x}
-  
+
   # 前32字节是奇数投注
   local ODD_BETS_HEX=${HEX_DATA:0:64}
   local ODD_BETS=$((0x$ODD_BETS_HEX))
-  
+
   # 后32字节是偶数投注
   local EVEN_BETS_HEX=${HEX_DATA:64:64}
   local EVEN_BETS=$((0x$EVEN_BETS_HEX))
-  
+
   echo "用户投注详情（简单结构）:"
   echo "  奇数投注: $ODD_BETS"
   echo "  偶数投注: $EVEN_BETS"
   echo "  总投注: $((ODD_BETS + EVEN_BETS))"
-  
+
   export PARSED_ODD_BETS="$ODD_BETS"
   export PARSED_EVEN_BETS="$EVEN_BETS"
 }
@@ -421,33 +421,33 @@ parse_simple_oddeven_bets() {
 parse_complex_oddeven_bets() {
   local RAW_DATA="$1"
   local HEX_DATA=${RAW_DATA#0x}
-  
+
   echo "解析复杂投注结构..."
-  
+
   # 第2个32字节是数组长度
   local ARRAY_LENGTH_HEX=${HEX_DATA:64:64}
   local ARRAY_LENGTH=$((0x$ARRAY_LENGTH_HEX))
-  
+
   echo "投注数组长度: $ARRAY_LENGTH"
-  
+
   local TOTAL_ODD_BETS=0
   local TOTAL_EVEN_BETS=0
-  
+
   # 解析每个投注项
   for ((i=0; i<ARRAY_LENGTH; i++)); do
     local BASE_OFFSET=$((128 + i * 64))
-    
+
     # betCounts
     local BET_COUNTS_HEX=${HEX_DATA:$BASE_OFFSET:64}
     local BET_COUNTS=$((0x$BET_COUNTS_HEX))
-    
+
     # betValue (下一个32字节)
     local BET_VALUE_OFFSET=$((BASE_OFFSET + 64))
     local BET_VALUE_HEX=${HEX_DATA:$BET_VALUE_OFFSET:64}
     local BET_VALUE=$((0x$BET_VALUE_HEX))
-    
+
     echo "投注项 $((i+1)): 数量=$BET_COUNTS, 选择=$BET_VALUE"
-    
+
     if [ "$BET_VALUE" = "1" ]; then
       echo "  -> 奇数投注: $BET_COUNTS"
       TOTAL_ODD_BETS=$((TOTAL_ODD_BETS + BET_COUNTS))
@@ -456,13 +456,13 @@ parse_complex_oddeven_bets() {
       TOTAL_EVEN_BETS=$((TOTAL_EVEN_BETS + BET_COUNTS))
     fi
   done
-  
+
   echo ""
   echo "用户投注汇总:"
   echo "  总奇数投注: $TOTAL_ODD_BETS"
   echo "  总偶数投注: $TOTAL_EVEN_BETS"
   echo "  总投注: $((TOTAL_ODD_BETS + TOTAL_EVEN_BETS))"
-  
+
   export PARSED_ODD_BETS="$TOTAL_ODD_BETS"
   export PARSED_EVEN_BETS="$TOTAL_EVEN_BETS"
 }
@@ -1390,15 +1390,15 @@ run_oddeven_full_round() {
 
   # 1. 用户1下注奇数
   echo "1. 用户1下注奇数..."
-  place_oddeven_bet $USER1_ADDRESS 1 $((100 * ONE_USDT)) $REFERRER_ADDRESS
+  place_oddeven_bet $USER1_ADDRESS 1 3 $REFERRER_ADDRESS
 
   # 2. 用户2下注偶数
   echo "2. 用户2下注偶数..."
-  place_oddeven_bet $USER2_ADDRESS 0 $((150 * ONE_USDT)) "0x0000000000000000000000000000000000000000"
+  place_oddeven_bet $USER2_ADDRESS 0 5 "0x0000000000000000000000000000000000000000"
 
   # 3. 用户3下注奇数
   echo "3. 用户3下注奇数..."
-  place_oddeven_bet $USER3_ADDRESS 1 $((200 * ONE_USDT)) "0x0000000000000000000000000000000000000000"
+  place_oddeven_bet $USER3_ADDRESS 1 10 "0x0000000000000000000000000000000000000000"
 
   # 4. 查询当前回合状态
   check_oddeven_round_status
