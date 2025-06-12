@@ -400,7 +400,7 @@ contract BitcoinPricePredictionPool is
                     refProfile.referralBetReward += betRefReward;
                     // Unlock rewards in vault
                     vault.unlockBet(referrer, betRefReward);
-                    emit RewardBooked(_roundId, referrer, betRefReward, "ReferralBet");
+                    emit RewardBooked(_roundId, referrer, betRefReward, "ReferralBet", bettor);
                     totalBetRefRewards += betRefReward;
                 }
 
@@ -417,7 +417,7 @@ contract BitcoinPricePredictionPool is
 
                     // Unlock rewards in vault
                     vault.unlockBet(bettor, winnerReward);
-                    emit RewardBooked(_roundId, bettor, winnerReward, "Winner");
+                    emit RewardBooked(_roundId, bettor, winnerReward, "Winner", bettor);
                     totalWinnerRewards += winnerReward;
 
                     // Process winner referral rewards
@@ -430,7 +430,7 @@ contract BitcoinPricePredictionPool is
                         refProfile.winnerReferralReward += winnerRefReward;
                         // Unlock rewards in vault
                         vault.unlockBet(referrer, winnerRefReward);
-                        emit RewardBooked(_roundId, referrer, winnerRefReward, "WinnerReferral");
+                        emit RewardBooked(_roundId, referrer, winnerRefReward, "WinnerReferral", bettor);
                         totalWinnerRefRewards += winnerRefReward;
                     }
                 } else if (totalBetCount > 0) {

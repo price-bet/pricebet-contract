@@ -264,7 +264,9 @@ contract CommonStorage {
     event RoundSettled(uint256 indexed roundId, uint256 poolTotal, uint256 platformFees);
 
     /// @notice Emitted when a reward is booked for a user.
-    event RewardBooked(uint256 indexed roundId, address indexed user, uint256 amount, string rewardType);
+    event RewardBooked(
+        uint256 indexed roundId, address indexed recipient, uint256 amount, string rewardType, address source
+    );
 
     /**
      * @notice Emitted when automation check is performed.
