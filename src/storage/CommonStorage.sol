@@ -117,9 +117,6 @@ contract CommonStorage {
     /// @notice Vault contract reference.
     IVault public vault;
 
-    // Store automation registry address
-    address public automationRegistry;
-
     // ---------------------- Configuration Variables ----------------------
 
     /// @notice Current round ID, incremented for each new round.
@@ -149,6 +146,8 @@ contract CommonStorage {
     uint256 public totalPlatformFees;
 
     // ---------------------- Mappings ----------------------
+    mapping(address => bool) public authorizedCallers;
+
     /// @notice User address => their referrer address.
     mapping(address => address) public userReferrers;
 

@@ -14,8 +14,8 @@
         "coverage": "forge coverage --ir-minimum",
         "deploy:local": "NETWORK=test forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url test --broadcast --verify false --skip-simulation",
         "deploy:local:verbose": "NETWORK=test forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url test --broadcast --verify false --skip-simulation -vvvv",
-        "deploy:testnet": "fNETWORK=testnet forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url test --broadcast --verify false --skip-simulation",
-        "deploy:mainnet": "forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url $RPC_URL --private-key $PRIVATE_KEY --broadcast --verify --etherscan-api-key $ETHERSCAN_API_KEY"
+        "deploy:bscT": "NETWORK=bsc forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url bsc --broadcast --verify",
+        "deploy:bsc": "NETWORK=bsc forge script script/3_DeployBoth.s.sol:DeployBothScript --rpc-url $RPC_URL --private-key $PRIVATE_KEY --broadcast --verify --etherscan-api-key $ETHERSCAN_API_KEY"
     },
     "keywords": [
         "solidity",

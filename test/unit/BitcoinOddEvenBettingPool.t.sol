@@ -66,8 +66,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
             PLATFORM_FEE_PERCENTAGE,
             REFERRAL_PERCENTAGE,
             minBetAmount,
-            address(mockOracle),
-            owner
+            address(mockOracle)
         );
         vm.stopPrank();
 

@@ -55,7 +55,6 @@ contract BitcoinOddEvenBettingPool is
      * @param _referralPercentage Referral reward percentage (basis points, 10000 = 100%).
      * @param _minBetAmount Minimum bet amount per unit.
      * @param _btcPriceFeed Chainlink BTC/USD price feed address.
-     * @param _automationRegistry Chainlink automation registry address.
      */
     function initialize(
         address _owner,
@@ -64,14 +63,14 @@ contract BitcoinOddEvenBettingPool is
         uint256 _platformFeePercentage,
         uint256 _referralPercentage,
         uint256 _minBetAmount,
-        address _btcPriceFeed,
-        address _automationRegistry
+        address _btcPriceFeed
     ) external initializer validFees(_platformFeePercentage, _referralPercentage) {
-        __CommonPool_init(_usdtToken, _vault, _minBetAmount, _referralPercentage, _btcPriceFeed, _automationRegistry);
+        __CommonPool_init(_usdtToken, _vault, _minBetAmount, _referralPercentage, _btcPriceFeed);
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();
 
+        authorizedCallers[_owner] = true;
         platformFeePercentage = _platformFeePercentage;
         roundDuration = DEFAULT_ROUND_DURATION; // Default round duration
         WINNER_PERCENTAGE = DEFAULT_WINNER_PERCENTAGE; // 90% of the pool for winners
@@ -531,7 +530,7 @@ contract BitcoinOddEvenBettingPool is
         external
         view
         override
-        onlyAutomation
+        onlyAuthorized
         returns (bool upkeepNeeded, bytes memory performData)
     {
         BaseRound memory baseRound = rounds[currentRoundId].base;
@@ -544,7 +543,7 @@ contract BitcoinOddEvenBettingPool is
      *      If performUpkeep is called multiple times, subsequent calls will revert due to status checks.
      * @param performData Encoded action data
      */
-    function performUpkeep(bytes calldata performData) external override onlyAutomation {
+    function performUpkeep(bytes calldata performData) external override onlyAuthorized {
         _handleAutomation(performData);
     }
 }

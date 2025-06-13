@@ -60,7 +60,6 @@ contract DeployBothScript is BaseDeployScript {
         require(oddEvenPool != address(0), "OddEvenPool deployment failed");
         require(usdtAddress != address(0), "USDT deployment failed");
         require(btcPriceFeed != address(0), "BTC price feed deployment failed");
-        require(automationRegistry != address(0), "Automation registry not set");
 
         console.log("All deployments validated successfully");
     }
@@ -85,9 +84,6 @@ contract DeployBothScript is BaseDeployScript {
                 '",\n',
                 '    "btcPriceFeed": "',
                 vm.toString(btcPriceFeed),
-                '",\n',
-                '    "automationRegistry": "',
-                vm.toString(automationRegistry),
                 '",\n',
                 '    "currentInitialPoolAmount": ',
                 vm.toString(currentInitialPoolAmount),
@@ -120,9 +116,6 @@ contract DeployBothScript is BaseDeployScript {
                 '",\n',
                 '    "btcPriceFeed": "',
                 vm.toString(btcPriceFeed),
-                '",\n',
-                '    "automationRegistry": "',
-                vm.toString(automationRegistry),
                 '",\n',
                 '    "feePercentage": ',
                 vm.toString(feePercentage),
@@ -213,7 +206,7 @@ contract DeployBothScript is BaseDeployScript {
         console.log("BitcoinPricePredictionPool deployed at:", pricePredictionPool);
 
         // Initialize Prediction Pool and Vault
-        prediction.initialize(owner, predictionVault, usdtAddress, minBetAmountPrice, btcPriceFeed, automationRegistry);
+        prediction.initialize(owner, predictionVault, usdtAddress, minBetAmountPrice, btcPriceFeed);
         vPrediction.initialize(usdtAddress, pricePredictionPool);
         console.log("PricePrediction Pool initialized with minBetAmount:", minBetAmountPrice);
     }
@@ -237,14 +230,7 @@ contract DeployBothScript is BaseDeployScript {
 
         // Initialize Odd-Even Pool and Vault
         oePool.initialize(
-            owner,
-            usdtAddress,
-            oddEvenVault,
-            feePercentage,
-            referralBetPercentage,
-            minBetAmountOddEven,
-            btcPriceFeed,
-            automationRegistry
+            owner, usdtAddress, oddEvenVault, feePercentage, referralBetPercentage, minBetAmountOddEven, btcPriceFeed
         );
         vOddEven.initialize(usdtAddress, oddEvenPool);
         console.log("OddEven Pool initialized with minBetAmount:", minBetAmountOddEven);
@@ -278,7 +264,6 @@ contract DeployBothScript is BaseDeployScript {
         console.log("Deployer Address:", deployer);
         console.log("USDT Address:", usdtAddress);
         console.log("btcPriceFeed:", btcPriceFeed);
-        console.log("Automation Registry:", automationRegistry);
         console.log("PricePrediction Vault:", predictionVault);
         console.log("PricePrediction Pool:", pricePredictionPool);
         console.log("OddEven Vault:", oddEvenVault);
