@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "forge-std/Test.sol";
 import {IBitcoinPricePredictionPool} from "../interfaces/IBitcoinPricePredictionPool.sol";
 import {BitcoinPricePredictionPoolStorage} from "../storage/BitcoinPricePredictionPoolStorage.sol";
 import {CommonPool} from "./CommonPool.sol";
@@ -62,7 +61,6 @@ contract BitcoinPricePredictionPool is
         __Pausable_init();
         __ReentrancyGuard_init();
 
-        authorizedCallers[_owner] = true;
         WINNER_PERCENTAGE = DEFAULT_WINNER_PERCENTAGE;
         _startNewRound();
     }
@@ -605,7 +603,6 @@ contract BitcoinPricePredictionPool is
         external
         view
         override
-        onlyAuthorized
         returns (bool upkeepNeeded, bytes memory performData)
     {
         BaseRound memory baseRound = rounds[currentRoundId].base;
@@ -618,7 +615,7 @@ contract BitcoinPricePredictionPool is
      *      If performUpkeep is called multiple times, subsequent calls will revert due to status checks.
      * @param performData Encoded action data.
      */
-    function performUpkeep(bytes calldata performData) external override onlyAuthorized {
+    function performUpkeep(bytes calldata performData) external override {
         _handleAutomation(performData);
     }
 }

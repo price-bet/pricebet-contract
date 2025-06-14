@@ -582,7 +582,7 @@ abstract contract CommonPool is
 
     // Recommendation: Add more granular permission control
     modifier onlyAuthorized() {
-        require(authorizedCallers[msg.sender], "Unauthorized");
+        require(authorizedCallers[msg.sender] || msg.sender == owner(), "Unauthorized");
         _;
     }
 

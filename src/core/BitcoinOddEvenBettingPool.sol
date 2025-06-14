@@ -70,7 +70,6 @@ contract BitcoinOddEvenBettingPool is
         __Pausable_init();
         __ReentrancyGuard_init();
 
-        authorizedCallers[_owner] = true;
         platformFeePercentage = _platformFeePercentage;
         roundDuration = DEFAULT_ROUND_DURATION; // Default round duration
         WINNER_PERCENTAGE = DEFAULT_WINNER_PERCENTAGE; // 90% of the pool for winners
@@ -530,7 +529,6 @@ contract BitcoinOddEvenBettingPool is
         external
         view
         override
-        onlyAuthorized
         returns (bool upkeepNeeded, bytes memory performData)
     {
         BaseRound memory baseRound = rounds[currentRoundId].base;
