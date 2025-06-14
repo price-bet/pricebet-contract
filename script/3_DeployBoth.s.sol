@@ -70,21 +70,37 @@ contract DeployBothScript is BaseDeployScript {
      * @return JSON string containing prediction pool deployment information
      */
     function generatePredictionSection() internal view returns (string memory) {
-        return string(
+        // Split into smaller parts to avoid stack depth
+        string memory part1 = string(
             abi.encodePacked(
                 '  "pricePrediction": {\n',
                 '    "vault": "',
                 vm.toString(predictionVault),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part2 = string(
+            abi.encodePacked(
                 '    "pool": "',
                 vm.toString(pricePredictionPool),
                 '",\n',
                 '    "usdt": "',
                 vm.toString(usdtAddress),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part3 = string(
+            abi.encodePacked(
                 '    "btcPriceFeed": "',
                 vm.toString(btcPriceFeed),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part4 = string(
+            abi.encodePacked(
                 '    "currentInitialPoolAmount": ',
                 vm.toString(currentInitialPoolAmount),
                 ",\n",
@@ -94,6 +110,8 @@ contract DeployBothScript is BaseDeployScript {
                 "  }"
             )
         );
+        
+        return string(abi.encodePacked(part1, part2, part3, part4));
     }
 
     /**
@@ -102,24 +120,40 @@ contract DeployBothScript is BaseDeployScript {
      * @return JSON string containing odd-even pool deployment information
      */
     function generateOddEvenSection() internal view returns (string memory) {
-        return string(
+        // Split into smaller parts to avoid stack depth
+        string memory part1 = string(
             abi.encodePacked(
                 '  "oddEven": {\n',
                 '    "vault": "',
                 vm.toString(oddEvenVault),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part2 = string(
+            abi.encodePacked(
                 '    "pool": "',
                 vm.toString(oddEvenPool),
                 '",\n',
                 '    "usdt": "',
                 vm.toString(usdtAddress),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part3 = string(
+            abi.encodePacked(
                 '    "btcPriceFeed": "',
                 vm.toString(btcPriceFeed),
                 '",\n',
                 '    "feePercentage": ',
                 vm.toString(feePercentage),
-                ",\n",
+                ",\n"
+            )
+        );
+        
+        string memory part4 = string(
+            abi.encodePacked(
                 '    "referralBetPercentage": ',
                 vm.toString(referralBetPercentage),
                 ",\n",
@@ -129,6 +163,8 @@ contract DeployBothScript is BaseDeployScript {
                 "  }"
             )
         );
+        
+        return string(abi.encodePacked(part1, part2, part3, part4));
     }
 
     /**
@@ -137,18 +173,29 @@ contract DeployBothScript is BaseDeployScript {
      * @return JSON string containing deployment metadata
      */
     function generateMetadataSection() internal view returns (string memory) {
-        return string(
+        // Split into smaller parts to avoid stack depth
+        string memory part1 = string(
             abi.encodePacked(
                 '  "metadata": {\n',
                 '    "deploymentTimestamp": ',
                 vm.toString(block.timestamp),
-                ",\n",
+                ",\n"
+            )
+        );
+        
+        string memory part2 = string(
+            abi.encodePacked(
                 '    "blockNumber": ',
                 vm.toString(block.number),
                 ",\n",
                 '    "deployer": "',
                 vm.toString(deployer),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part3 = string(
+            abi.encodePacked(
                 '    "owner": "',
                 vm.toString(owner),
                 '",\n',
@@ -158,6 +205,8 @@ contract DeployBothScript is BaseDeployScript {
                 "  }"
             )
         );
+        
+        return string(abi.encodePacked(part1, part2, part3));
     }
 
     /**
@@ -166,12 +215,10 @@ contract DeployBothScript is BaseDeployScript {
      * @return Complete JSON string with all deployment information
      */
     function generateDeploymentJSON() internal view returns (string memory) {
-        // Create prediction pool section
+        // Get sections separately to avoid stack depth
         string memory predictionSection = generatePredictionSection();
-
-        // Create odd-even pool section
         string memory oddEvenSection = generateOddEvenSection();
-
+        
         // Combine sections
         return string(abi.encodePacked("{\n", predictionSection, ",\n", oddEvenSection, "\n}"));
     }
@@ -182,9 +229,11 @@ contract DeployBothScript is BaseDeployScript {
      * @return Complete JSON string with deployment information and metadata
      */
     function generateEnhancedJSON() internal view returns (string memory) {
+        // Get sections separately to avoid stack depth
         string memory predictionSection = generatePredictionSection();
         string memory oddEvenSection = generateOddEvenSection();
         string memory metadata = generateMetadataSection();
+        
         return string(abi.encodePacked("{\n", predictionSection, ",\n", oddEvenSection, ",\n", metadata, "\n}"));
     }
 

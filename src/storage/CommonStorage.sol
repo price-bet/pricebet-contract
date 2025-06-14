@@ -258,9 +258,10 @@ contract CommonStorage {
      * @notice Emitted when a round is settled and rewards are distributed.
      * @param roundId The round ID.
      * @param poolTotal The total pool amount for this round.
+     * @param totalDistributed The total amount distributed to users.
      * @param platformFees The platform fees collected from this round.
      */
-    event RoundSettled(uint256 indexed roundId, uint256 poolTotal, uint256 platformFees);
+    event RoundSettled(uint256 indexed roundId, uint256 poolTotal, uint256 totalDistributed, uint256 platformFees);
 
     /// @notice Emitted when a reward is booked for a user.
     event RewardBooked(
