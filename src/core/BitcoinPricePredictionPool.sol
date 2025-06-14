@@ -549,6 +549,7 @@ contract BitcoinPricePredictionPool is
      */
     function replenishPool(uint256 _amount) external nonReentrant onlyOwner whenNotPaused {
         require(_amount > 0, "Amount must be greater than 0");
+        IERC20(usdtToken).approve(address(vault), _amount);
         vault.deposit(msg.sender, _amount);
         currentInitialPoolAmount += _amount;
         emit PoolReplenished(_amount, IERC20(usdtToken).balanceOf(address(vault)));
