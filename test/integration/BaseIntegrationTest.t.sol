@@ -64,7 +64,6 @@ abstract contract BaseIntegrationTest is CommonStorage, Test {
             predictionVaultAddress = json.readAddress(".pricePrediction.vault");
             usdtAddress = json.readAddress(".pricePrediction.usdt");
             btcPriceFeedAddress = json.readAddress(".pricePrediction.btcPriceFeed");
-            automationRegistryAddress = json.readAddress(".pricePrediction.automationRegistry");
 
             // Load odd-even pool addresses
             oddEvenPoolAddress = json.readAddress(".oddEven.pool");
@@ -79,7 +78,6 @@ abstract contract BaseIntegrationTest is CommonStorage, Test {
             oddEvenVaultAddress = vm.envAddress("ODDEVEN_VAULT_ADDRESS");
             usdtAddress = vm.envAddress("USDT_ADDRESS");
             btcPriceFeedAddress = vm.envAddress("BTC_PRICE_FEED_ADDRESS");
-            automationRegistryAddress = vm.envAddress("AUTOMATION_REGISTRY_ADDRESS");
 
             console.log("Loaded deployment config from environment variables");
         }

@@ -77,4 +77,8 @@ contract MockOracle is AggregatorV3Interface {
     function latestRoundData() external view override returns (uint80, int256, uint256, uint256, uint80) {
         return (roundId, answer, startedAt, updatedAt, answeredInRound);
     }
+
+    function latestAnswer() external view returns (int256) {
+        return answer;
+    }
 }

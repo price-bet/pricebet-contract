@@ -53,7 +53,6 @@ load_from_json() {
       PREDICTION_VAULT_ADDRESS=$(jq -r '.pricePrediction.vault' "$DEPLOYMENT_JSON")
       USDT_ADDRESS=$(jq -r '.pricePrediction.usdt' "$DEPLOYMENT_JSON")
       BTC_PRICE_FEED_ADDRESS=$(jq -r '.pricePrediction.btcPriceFeed' "$DEPLOYMENT_JSON")
-      AUTOMATION_REGISTRY_ADDRESS=$(jq -r '.pricePrediction.automationRegistry' "$DEPLOYMENT_JSON")
       ODDEVEN_POOL_ADDRESS=$(jq -r '.oddEven.pool' "$DEPLOYMENT_JSON")
       ODDEVEN_VAULT_ADDRESS=$(jq -r '.oddEven.vault' "$DEPLOYMENT_JSON")
 

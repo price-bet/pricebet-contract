@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "forge-std/Test.sol";
 import {IBitcoinPricePredictionPool} from "../interfaces/IBitcoinPricePredictionPool.sol";
 import {BitcoinPricePredictionPoolStorage} from "../storage/BitcoinPricePredictionPoolStorage.sol";
 import {CommonPool} from "./CommonPool.sol";
@@ -28,38 +27,46 @@ contract BitcoinPricePredictionPool is
     CommonPool,
     AutomationCompatibleInterface
 {
-    /// @notice Default winner percentage (90% of pool goes to winners)
+    /// @notice Default winner percentage (70% of pool goes to winners)
     uint256 private constant DEFAULT_WINNER_PERCENTAGE = 7000;
-    /// @notice Betting phase duration (5 minutes)
+    /// @notice Betting phase duration (15 minutes)
     uint256 private constant BETTING_PHASE_DURATION = 15 minutes;
 
-    /// @notice Waiting phase duration (20 minutes)
+    /// @notice Waiting phase duration (2 hours)
     uint256 private constant WAITING_PHASE_DURATION = 2 hours;
 
-    /// @notice Settlement phase duration (5 minutes)
+    /// @notice Settlement phase duration (15 minutes)
     uint256 private constant SETTLEMENT_PHASE_DURATION = 15 minutes;
+
+    /// @notice Struct to hold reward calculation parameters to reduce stack depth
+    struct RewardParams {
+        uint256 roundId;
+        uint256 resultPrice;
+        uint256 winnerTotalReward;
+        uint256 winnerRefTotalReward;
+        uint256 winnerTotalCounts;
+    }
+
     /// @custom:oz-upgrades-unsafe-allow constructor
 
     constructor() {}
 
     /**
-     * @notice Contract initializer with Chainlink integration.
-     * @param _owner Contract owner address.
-     * @param _vault Vault contract address.
-     * @param _usdtToken USDT token contract address.
-     * @param _minBetAmount Minimum bet amount.
-     * @param _btcPriceFeed Chainlink BTC/USD price feed address.
-     * @param _automationRegistry Chainlink automation registry address
+     * @notice Contract initializer with Chainlink integration
+     * @param _owner Contract owner address
+     * @param _vault Vault contract address
+     * @param _usdtToken USDT token contract address
+     * @param _minBetAmount Minimum bet amount
+     * @param _btcPriceFeed Chainlink BTC/USD price feed address
      */
     function initialize(
         address _owner,
         address _vault,
         address _usdtToken,
         uint256 _minBetAmount,
-        address _btcPriceFeed,
-        address _automationRegistry
+        address _btcPriceFeed
     ) external initializer {
-        __CommonPool_init(_usdtToken, _vault, _minBetAmount, 500, _btcPriceFeed, _automationRegistry);
+        __CommonPool_init(_usdtToken, _vault, _minBetAmount, 500, _btcPriceFeed);
         __Ownable_init(_owner);
         __Pausable_init();
         __ReentrancyGuard_init();
@@ -100,8 +107,8 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Start a new prediction round, only owner or contract can start.
-     * @dev Only allowed if previous round is SETTLED or expired.
+     * @notice Start a new prediction round, only owner can start
+     * @dev Only allowed if previous round is SETTLED or expired
      */
     function startNewRound() external onlyOwner {
         _startNewRound();
@@ -145,18 +152,10 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Allows a user to place multiple bets in the current betting round.
-     * @dev
-     * - Does NOT deduplicate userBets: every bet is appended, even if betValue already exists.
-     * - Validates each bet and ensures the round is active.
-     * - Handles referral logic: records the referrer if it's the user's first bet.
-     * - Updates user and round statistics.
-     * - Ensures each bettor is only added once to roundBettors using isBettorInRound mapping.
-     * - Updates userBetCounts mapping for each bet.
-     * - Updates roundbetValueList and isBetValueInRound for unique price tracking.
-     * - Emits BetPlaced events for each bet.
-     * @param _bets An array of Bet structs, each containing betCounts (number of bets) and betValue (predicted price).
-     * @param _referrer The address of the referrer (cannot be the sender themself).
+     * @notice Allows a user to place multiple bets in the current betting round
+     * @dev Validates each bet, handles referral logic, updates statistics, and emits events
+     * @param _bets An array of Bet structs containing betCounts and betValue
+     * @param _referrer The address of the referrer (cannot be the sender)
      */
     function placeBets(Bet[] calldata _bets, address _referrer)
         external
@@ -169,24 +168,47 @@ contract BitcoinPricePredictionPool is
         BaseRound storage baseRound = rounds[currentRoundId].base;
         _checkBettingRoundActive(baseRound);
 
-        // Handle referrer logic
+        // Handle referrer logic and process bets
         address fixedReferrer = _getAndBindReferrer(msg.sender, _referrer);
-        uint256 betsLength = _bets.length;
+        uint256 totalBetCounts = _processBetsInternal(_bets, fixedReferrer);
 
-        // Storage pointers for efficient access
+        // Update round and user statistics
+        baseRound.totalBetCounts += totalBetCounts;
+        _updateUserProfilesAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
+
+        // Handle vault deposit
+        uint256 totalAmount = totalBetCounts * minBetAmount;
+        vault.deposit(msg.sender, totalAmount);
+    }
+
+    /**
+     * @notice Internal function to process bets and reduce stack depth
+     * @param _bets Array of bets to process
+     * @param _fixedReferrer The fixed referrer address for events
+     * @return totalBetCounts Total number of bets placed
+     */
+    function _processBetsInternal(Bet[] calldata _bets, address _fixedReferrer)
+        private
+        returns (uint256 totalBetCounts)
+    {
+        // Get storage references once to save gas
         mapping(uint256 => uint256) storage userBetCountsMap = userBetCounts[currentRoundId][msg.sender];
         mapping(uint256 => bool) storage betValueInRound = isBetValueInRound[currentRoundId];
         Bet[] storage userBetList = userBets[currentRoundId][msg.sender];
         uint256[] storage roundBetValueArr = roundbetValueList[currentRoundId];
-        uint256 totalBetCounts = 0;
 
-        // Use unchecked to save gas (safe if betCounts never overflow uint256)
+        // Process each bet
         unchecked {
-            for (uint256 i = 0; i < betsLength; ++i) {
-                uint256 betValue = _bets[i].betValue;
-                uint256 betCounts = _bets[i].betCounts;
+            for (uint256 i = 0; i < _bets.length; ++i) {
+                // Extract bet data to avoid repeated array access
+                Bet calldata currentBet = _bets[i];
+                uint256 betValue = currentBet.betValue;
+                uint256 betCounts = currentBet.betCounts;
 
+                // Update user bet counts
                 userBetCountsMap[betValue] += betCounts;
+
+                // Store bet in user's bet list
                 userBetList.push(Bet({betCounts: betCounts, betValue: betValue}));
 
                 // Track unique bet values for the round
@@ -196,22 +218,18 @@ contract BitcoinPricePredictionPool is
                 }
 
                 totalBetCounts += betCounts;
-                emit BetPlaced(currentRoundId, msg.sender, betCounts, betValue, fixedReferrer);
+                emit BetPlaced(currentRoundId, msg.sender, betCounts, betValue, _fixedReferrer);
             }
         }
 
-        baseRound.totalBetCounts += totalBetCounts;
-        _updateUserProfilesAndRoundBettors(currentRoundId, msg.sender, totalBetCounts);
-
-        uint256 totalAmount = totalBetCounts * minBetAmount;
-        vault.deposit(msg.sender, totalAmount);
+        return totalBetCounts;
     }
 
     /**
-     * @notice Internal function to process round result: calculates total winning bets, handles closest prediction, emits events.
-     * @dev Used by both manual result submission and Chainlink oracle result.
-     * @param _roundId The round ID.
-     * @param _originBtcPrice The result price (Decimals).
+     * @notice Internal function to process round result
+     * @dev Calculates total winning bets, handles closest prediction, emits events
+     * @param _roundId The round ID
+     * @param _originBtcPrice The result price with original decimals
      */
     function _processRoundResult(uint256 _roundId, uint256 _originBtcPrice) internal {
         _validRoundId(_roundId);
@@ -219,22 +237,17 @@ contract BitcoinPricePredictionPool is
         _checkRoundRevealable(round.base);
 
         uint256 _resultBtcPrice = getResultBtcPrice(_originBtcPrice);
-        // Get the list of all bettors for this round
-        uint256 winnerTotalCounts = 0;
-        address[] memory bettors = roundBettors[_roundId];
-        uint256 bettorsLength = bettors.length; // Cache length for gas saving
-        // Use unchecked for gas optimization (safe if userBetCounts are reasonable)
-        unchecked {
-            for (uint256 i = 0; i < bettorsLength; ++i) {
-                winnerTotalCounts += userBetCounts[_roundId][bettors[i]][_resultBtcPrice];
-            }
-        }
 
+        // Calculate winner total counts
+        uint256 winnerTotalCounts = _calculateWinnerTotalCounts(_roundId, _resultBtcPrice);
+
+        // Update round data
         round.base.winnerTotalCounts = winnerTotalCounts;
         round.base.resultBtcPrice = _resultBtcPrice;
         round.base.resultTime = block.timestamp;
         round.base.status = RoundStatus.RESULTED;
 
+        // Handle closest prediction for last round
         if (round.isLastRound && round.isClosestMode) {
             _findClosestPrediction(_roundId, _resultBtcPrice);
         }
@@ -243,16 +256,30 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Submit the result of a round (only callable by owner).
-     * @dev
-     * - Can only be called if the round is in BETTING or LOCKED status and resultTime has passed.
-     * - Updates the round's result price, result time, and status to RESULTED.
-     * - Determines winners by matching predicted prices with the result price.
-     * - Records the total number of winning bets (not unique winners).
-     * - If the round is the last round and in closest mode, invokes closest prediction logic.
-     * - Emits a RoundResulted event and triggers round settlement and rewards distribution.
-     * @param _roundId The ID of the round to submit the result for.
-     * @param _originBtcPrice The origin price (integer, 8 decimals).
+     * @notice Calculate total winning bet counts for a round
+     * @param _roundId The round ID
+     * @param _resultBtcPrice The result price
+     * @return winnerTotalCounts Total winning bet counts
+     */
+    function _calculateWinnerTotalCounts(uint256 _roundId, uint256 _resultBtcPrice)
+        private
+        view
+        returns (uint256 winnerTotalCounts)
+    {
+        address[] memory bettors = roundBettors[_roundId];
+        unchecked {
+            for (uint256 i = 0; i < bettors.length; ++i) {
+                winnerTotalCounts += userBetCounts[_roundId][bettors[i]][_resultBtcPrice];
+            }
+        }
+
+        return winnerTotalCounts;
+    }
+
+    /**
+     * @notice Submit the result of a round (only callable by owner)
+     * @param _roundId The ID of the round to submit the result for
+     * @param _originBtcPrice The origin price (integer, with original decimals)
      */
     function submitRoundResult(uint256 _roundId, uint256 _originBtcPrice) external onlyOwner whenNotPaused {
         _processRoundResult(_roundId, _originBtcPrice);
@@ -260,11 +287,8 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Internal function to submit price from Chainlink oracle and then settle.
-     * @dev
-     * - Can only be called ONCE per round, and only if status is LOCKED and time threshold is met.
-     * - Gets latest price from Chainlink, validates and formats it, then processes and settles the round.
-     * @param _roundId The round to submit price for.
+     * @notice Internal function to submit price from Chainlink oracle and then settle
+     * @param _roundId The round to submit price for
      */
     function _revealAndSettle(uint256 _roundId) internal override {
         (, int256 price,, uint256 updatedAt,) = btcPriceFeed.latestRoundData();
@@ -278,35 +302,36 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Shifts the price right by (decimals - 2) digits and rounds based on the next digit, keeping only 2 decimals.
-     * @dev The precision is automatically obtained from btcPriceFeed.decimals(). For example, if decimals is 8 and price is 1234567890, the result will be 1235 (representing 12.35).
-     * @param price The original price with btcPriceFeed.decimals() precision.
-     * @return resultBtcPrice The price rounded to 2 decimals (as integer, e.g. 12.35 => 1235).
+     * @notice Converts price to result format with 2 decimal places
+     * @dev Shifts the price right by (decimals - 2) digits and rounds based on the next digit
+     * @param price The original price with btcPriceFeed.decimals() precision
+     * @return resultBtcPrice The price rounded to 2 decimals (as integer)
      */
     function getResultBtcPrice(uint256 price) public view returns (uint256 resultBtcPrice) {
         uint8 decimals = btcPriceFeed.decimals();
         require(decimals >= 3 && decimals <= 18, "Unsupported decimals");
+
         assembly {
-            // factor = 10 ** (decimals - 2)
+            // Calculate factor = 10 ** (decimals - 2)
             let shift := sub(decimals, 2)
             let factor := 1
             for { let i := 0 } lt(i, shift) { i := add(i, 1) } { factor := mul(factor, 10) }
-            // rounder = 10 ** (decimals - 3) * 5
+
+            // Calculate rounder = 10 ** (decimals - 3) * 5
             let roundShift := sub(decimals, 3)
             let rounder := 1
             for { let i := 0 } lt(i, roundShift) { i := add(i, 1) } { rounder := mul(rounder, 10) }
             rounder := mul(rounder, 5)
-            // result = (price + rounder) / factor
+
+            // Calculate result = (price + rounder) / factor
             resultBtcPrice := div(add(price, rounder), factor)
         }
     }
 
     /**
-     * @notice Finds the closest prediction to the result price for the given round.
-     * @dev Iterates all bettors and all bet prices for the round, finds the prediction with the minimal absolute difference to the result.
-     *      If multiple predictions have the same difference, the smallest predicted price is chosen.
-     * @param _roundId The round ID.
-     * @param _resultPrice The actual result price.
+     * @notice Finds the closest prediction to the result price for the given round
+     * @param _roundId The round ID
+     * @param _resultPrice The actual result price
      */
     function _findClosestPrediction(uint256 _roundId, uint256 _resultPrice) internal {
         uint256 closestDiff = type(uint256).max;
@@ -329,9 +354,8 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Handles platform fee unlocking for the last round if applicable.
-     * @dev Unlocks the current initial pool amount to the owner and records it as total platform fees.
-     * @param round The round struct to check if it's the last round.
+     * @notice Handles platform fee unlocking for the last round if applicable
+     * @param round The round struct to check if it's the last round
      */
     function _handleLastRoundPlatformFee(Round memory round) internal {
         if (round.isLastRound) {
@@ -341,7 +365,7 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @dev Calculates timestamps for a new round
+     * @notice Calculates timestamps for a new round
      * @return timestamps Structured round timing data
      */
     function _calculateRoundTimestamps() internal view returns (RoundTimestamps memory timestamps) {
@@ -356,113 +380,176 @@ contract BitcoinPricePredictionPool is
      * @param _roundId The ID of the round to settle
      */
     function _settleRound(uint256 _roundId) internal {
-        // Cache round in memory to reduce SLOAD operations
         Round storage roundStorage = rounds[_roundId];
         Round memory round = roundStorage;
         _revertIfNotResulted(round.base);
-        // If no bets, only update status and handle last round logic
+
+        // Handle case with no bets
         if (round.base.totalBetCounts == 0) {
             _handleLastRoundPlatformFee(round);
             roundStorage.base.status = RoundStatus.SETTLED;
-            emit RoundSettled(_roundId, 0, 0);
+            emit RoundSettled(_roundId, currentInitialPoolAmount, 0, 0);
             return;
         }
 
-        // Cache frequently accessed storage variables
-        uint256 winnerTotalCounts = round.base.winnerTotalCounts;
+        // Calculate pool and process rewards
         uint256 pool = currentInitialPoolAmount + round.base.totalBetCounts * minBetAmount;
-        uint256 resultPrice = round.base.resultBtcPrice;
-        // memory type, avoid unnecessary sload
+        (uint256 totalDistributed, uint256 fee) = _processAllRewards(_roundId, round, pool);
+
+        // Handle last round platform fee
+        _handleLastRoundPlatformFee(round);
+
+        // Update round status
+        roundStorage.base.status = RoundStatus.SETTLED;
+        emit RoundSettled(_roundId, pool, totalDistributed, fee);
+    }
+
+    /**
+     * @notice Process all reward types for a round
+     * @param _roundId The round ID
+     * @param round The round data
+     * @param pool The total pool amount
+     * @return totalDistributed Total rewards distributed
+     * @return fee Platform fee amount
+     */
+    function _processAllRewards(uint256 _roundId, Round memory round, uint256 pool)
+        private
+        returns (uint256 totalDistributed, uint256 fee)
+    {
+        // Create reward parameters struct
+        RewardParams memory params = RewardParams({
+            roundId: _roundId,
+            resultPrice: round.base.resultBtcPrice,
+            winnerTotalReward: (pool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR,
+            winnerRefTotalReward: (pool * WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR,
+            winnerTotalCounts: round.base.winnerTotalCounts
+        });
+
+        // Get bettors list
         address[] memory bettors = roundBettors[_roundId];
-        uint256 bettorsLen = bettors.length;
-        // Calculate reward percentages
-        uint256 winnerTotalReward = (pool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-        uint256 winnerRefTotalReward = (pool * WINNER_REFERRAL_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
-        // Initialize accumulators
+
+        // Initialize reward accumulators
         uint256 totalWinnerRewards = 0;
         uint256 totalWinnerRefRewards = 0;
         uint256 totalBetRefRewards = 0;
 
-        // Single-pass processing for all reward types
+        // Process rewards for each bettor
         unchecked {
-            for (uint256 i = 0; i < bettorsLen; ++i) {
+            for (uint256 i = 0; i < bettors.length; ++i) {
                 address bettor = bettors[i];
-                uint256 totalBetCount = userRoundBetCounts[_roundId][bettor];
 
-                // Process referral bet rewards directly
-                address referrer = userReferrers[bettor];
-                if (referrer != address(0) && totalBetCount > 0) {
-                    uint256 betAmount = totalBetCount * minBetAmount;
-                    uint256 betRefReward = (betAmount * referralBetPercentage) / PERCENTAGE_DENOMINATOR;
-                    // Update referrer profile
-                    UserProfile storage refProfile = userProfiles[referrer];
-                    refProfile.pendingRewards += betRefReward;
-                    refProfile.referralBetReward += betRefReward;
-                    // Unlock rewards in vault
-                    vault.unlockBet(referrer, betRefReward);
-                    emit RewardBooked(_roundId, referrer, betRefReward, "ReferralBet", bettor);
-                    totalBetRefRewards += betRefReward;
-                }
+                // Process bet referral rewards
+                uint256 betRefReward = _processBetReferralRewards(_roundId, bettor);
+                totalBetRefRewards += betRefReward;
 
                 // Process winner rewards
-                uint256 winCount = userBetCounts[_roundId][bettor][resultPrice];
-                if (winCount > 0) {
-                    uint256 winnerReward = (winnerTotalReward * winCount) / winnerTotalCounts;
+                (uint256 winnerReward, uint256 winnerRefReward) = _processWinnerRewards(bettor, params);
 
-                    // Update user profile
-                    UserProfile storage profile = userProfiles[bettor];
-                    profile.pendingRewards += winnerReward;
-                    profile.winnerReward += winnerReward;
-                    profile.totalWins += winCount;
-
-                    // Unlock rewards in vault
-                    vault.unlockBet(bettor, winnerReward);
-                    emit RewardBooked(_roundId, bettor, winnerReward, "Winner", bettor);
-                    totalWinnerRewards += winnerReward;
-
-                    // Process winner referral rewards
-                    if (referrer != address(0)) {
-                        uint256 winnerRefReward = (winnerRefTotalReward * winCount) / winnerTotalCounts;
-
-                        // Update referrer profile
-                        UserProfile storage refProfile = userProfiles[referrer];
-                        refProfile.pendingRewards += winnerRefReward;
-                        refProfile.winnerReferralReward += winnerRefReward;
-                        // Unlock rewards in vault
-                        vault.unlockBet(referrer, winnerRefReward);
-                        emit RewardBooked(_roundId, referrer, winnerRefReward, "WinnerReferral", bettor);
-                        totalWinnerRefRewards += winnerRefReward;
-                    }
-                } else if (totalBetCount > 0) {
-                    // Update loss statistics for non-winners
-                    userProfiles[bettor].totalLosses += totalBetCount;
-                }
+                totalWinnerRewards += winnerReward;
+                totalWinnerRefRewards += winnerRefReward;
             }
         }
 
         // Calculate total distributed and platform fee
-        uint256 totalDistributed = totalWinnerRewards + totalWinnerRefRewards + totalBetRefRewards;
-        uint256 fee = 0;
+        totalDistributed = totalWinnerRewards + totalWinnerRefRewards + totalBetRefRewards;
+
         if (pool > totalDistributed) {
             fee = pool - totalDistributed;
             currentInitialPoolAmount = fee; // Rollover to next round
         } else {
             currentInitialPoolAmount = 0;
+            fee = 0;
         }
 
-        // Handle last round platform fee
-        _handleLastRoundPlatformFee(round);
-        // Update round status
-        roundStorage.base.status = RoundStatus.SETTLED;
-        emit RoundSettled(_roundId, pool, fee);
+        return (totalDistributed, fee);
     }
 
     /**
-     * @notice Replenish the pool (only callable by owner). USDT is deposited to the vault.
-     * @param _amount Amount to add.
+     * @notice Process bet referral rewards for a bettor
+     * @param _roundId The round ID
+     * @param bettor The bettor address
+     * @return betRefReward The bet referral reward amount
+     */
+    function _processBetReferralRewards(uint256 _roundId, address bettor) private returns (uint256 betRefReward) {
+        uint256 totalBetCount = userRoundBetCounts[_roundId][bettor];
+        address referrer = userReferrers[bettor];
+
+        if (referrer != address(0) && totalBetCount > 0) {
+            uint256 betAmount = totalBetCount * minBetAmount;
+            betRefReward = (betAmount * referralBetPercentage) / PERCENTAGE_DENOMINATOR;
+
+            // Update referrer profile
+            UserProfile storage refProfile = userProfiles[referrer];
+            refProfile.pendingRewards += betRefReward;
+            refProfile.referralBetReward += betRefReward;
+
+            // Unlock rewards in vault
+            vault.unlockBet(referrer, betRefReward);
+            emit RewardBooked(_roundId, referrer, betRefReward, "ReferralBet", bettor);
+        }
+
+        return betRefReward;
+    }
+
+    /**
+     * @notice Process winner rewards for a bettor using struct parameters
+     * @param bettor The bettor address
+     * @param params The reward parameters struct
+     * @return winnerReward The winner reward amount
+     * @return winnerRefReward The winner referral reward amount
+     */
+    function _processWinnerRewards(address bettor, RewardParams memory params)
+        private
+        returns (uint256 winnerReward, uint256 winnerRefReward)
+    {
+        uint256 winCount = userBetCounts[params.roundId][bettor][params.resultPrice];
+
+        if (winCount > 0) {
+            // Calculate winner reward
+            winnerReward = (params.winnerTotalReward * winCount) / params.winnerTotalCounts;
+
+            // Update user profile
+            UserProfile storage profile = userProfiles[bettor];
+            profile.pendingRewards += winnerReward;
+            profile.winnerReward += winnerReward;
+            profile.totalWins += winCount;
+
+            // Unlock rewards in vault
+            vault.unlockBet(bettor, winnerReward);
+            emit RewardBooked(params.roundId, bettor, winnerReward, "Winner", bettor);
+
+            // Process winner referral rewards
+            address referrer = userReferrers[bettor];
+            if (referrer != address(0)) {
+                winnerRefReward = (params.winnerRefTotalReward * winCount) / params.winnerTotalCounts;
+
+                // Update referrer profile
+                UserProfile storage refProfile = userProfiles[referrer];
+                refProfile.pendingRewards += winnerRefReward;
+                refProfile.winnerReferralReward += winnerRefReward;
+
+                // Unlock rewards in vault
+                vault.unlockBet(referrer, winnerRefReward);
+                emit RewardBooked(params.roundId, referrer, winnerRefReward, "WinnerReferral", bettor);
+            }
+        } else {
+            // Update loss statistics for non-winners
+            uint256 totalBetCount = userRoundBetCounts[params.roundId][bettor];
+            if (totalBetCount > 0) {
+                userProfiles[bettor].totalLosses += totalBetCount;
+            }
+        }
+
+        return (winnerReward, winnerRefReward);
+    }
+
+    /**
+     * @notice Replenish the pool (only callable by owner)
+     * @param _amount Amount to add
      */
     function replenishPool(uint256 _amount) external nonReentrant onlyOwner whenNotPaused {
         require(_amount > 0, "Amount must be greater than 0");
+        IERC20(usdtToken).approve(address(vault), _amount);
         vault.deposit(msg.sender, _amount);
         currentInitialPoolAmount += _amount;
         emit PoolReplenished(_amount, IERC20(usdtToken).balanceOf(address(vault)));
@@ -487,9 +574,9 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Get all information of a specific round.
-     * @param roundId The round ID.
-     * @return Multiple round fields (see implementation).
+     * @notice Get all information of a specific round
+     * @param roundId The round ID
+     * @return Multiple round fields
      */
     function getRoundInfo(uint256 roundId)
         external
@@ -500,8 +587,8 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Get all information of the current round.
-     * @return Multiple round fields (see implementation).
+     * @notice Get all information of the current round
+     * @return Multiple round fields
      */
     function getCurrentRoundInfo()
         external
@@ -546,12 +633,12 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Get the current round's reward information.
-     * @return roundId Current round ID.
-     * @return totalPool Total pool amount (initial pool + current round bets).
-     * @return winnerRewardTotal Total reward allocated for winners (if any).
-     * @return winnerReferralReward Estimated reward per winning bet (if winners exist).
-     * @return status Current round status.
+     * @notice Get the current round's reward information
+     * @return roundId Current round ID
+     * @return totalPool Total pool amount
+     * @return winnerRewardTotal Total reward allocated for winners
+     * @return winnerReferralReward Total winner referral reward
+     * @return status Current round status
      */
     function getCurrentRoundRewards()
         external
@@ -569,7 +656,7 @@ contract BitcoinPricePredictionPool is
         // Calculate total pool (initial pool + current round bets)
         totalPool = currentInitialPoolAmount + baseRound.totalBetCounts * minBetAmount;
 
-        // Calculate total winner reward (WINNER_PERCENTAGE% of the pool)
+        // Calculate total winner reward
         winnerRewardTotal = (totalPool * WINNER_PERCENTAGE) / PERCENTAGE_DENOMINATOR;
 
         // Calculate winner referral reward
@@ -579,14 +666,13 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Get the number of bettors for a specific price.
-     * @param _roundId Round ID.
-     * @param _price Predicted price.
-     * @return Number of bettors.
+     * @notice Get the number of bettors for a specific price
+     * @param _roundId Round ID
+     * @param _price Predicted price
+     * @return count Number of bettors
      */
-    function getPriceBettorCount(uint256 _roundId, uint256 _price) external view returns (uint256) {
+    function getPriceBettorCount(uint256 _roundId, uint256 _price) external view returns (uint256 count) {
         address[] memory bettors = roundBettors[_roundId];
-        uint256 count = 0;
         for (uint256 i = 0; i < bettors.length; i++) {
             if (userBetCounts[_roundId][bettors[i]][_price] > 0) {
                 count++;
@@ -596,17 +682,15 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Chainlink Automation check function.
-     * @dev Only returns true if the current round is in the correct state and the time threshold is met.
-     *      This prevents unnecessary or duplicate upkeeps.
-     * @return upkeepNeeded Boolean indicating if upkeep is needed.
-     * @return performData Encoded data for performUpkeep.
+     * @notice Chainlink Automation check function
+     * @dev Only returns true if the current round is in the correct state and time threshold is met
+     * @return upkeepNeeded Boolean indicating if upkeep is needed
+     * @return performData Encoded data for performUpkeep
      */
     function checkUpkeep(bytes calldata /* checkData */ )
         external
         view
         override
-        onlyAutomation
         returns (bool upkeepNeeded, bytes memory performData)
     {
         BaseRound memory baseRound = rounds[currentRoundId].base;
@@ -614,12 +698,11 @@ contract BitcoinPricePredictionPool is
     }
 
     /**
-     * @notice Chainlink Automation perform function.
-     * @dev Ensures each operation is only executed once for a given round and state.
-     *      If performUpkeep is called multiple times, subsequent calls will revert due to status checks.
-     * @param performData Encoded action data.
+     * @notice Chainlink Automation perform function
+     * @dev Ensures each operation is only executed once for a given round and state
+     * @param performData Encoded action data
      */
-    function performUpkeep(bytes calldata performData) external override onlyAutomation {
+    function performUpkeep(bytes calldata performData) external override {
         _handleAutomation(performData);
     }
 }

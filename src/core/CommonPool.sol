@@ -33,24 +33,17 @@ abstract contract CommonPool is
      * @param _minBetAmount Minimum bet amount.
      * @param _referralBetPercentage Referral bet reward percentage.
      * @param _btcPriceFeed Chainlink BTC/USD price feed address.
-     * @param _automationRegistry Chainlink automation registry address
      */
     function __CommonPool_init(
         address _usdtToken,
         address _vault,
         uint256 _minBetAmount,
         uint256 _referralBetPercentage,
-        address _btcPriceFeed,
-        address _automationRegistry
-    )
-        internal
-        onlyInitializing
-        validInitParams(_usdtToken, _vault, _btcPriceFeed, _automationRegistry, _minBetAmount)
-    {
+        address _btcPriceFeed
+    ) internal onlyInitializing validInitParams(_usdtToken, _vault, _btcPriceFeed, _minBetAmount) {
         usdtToken = IERC20(_usdtToken);
         vault = IVault(_vault);
         btcPriceFeed = AggregatorV3Interface(_btcPriceFeed);
-        automationRegistry = _automationRegistry;
         minBetAmount = _minBetAmount;
         referralBetPercentage = _referralBetPercentage;
         maxBetsPerRound = 20;
@@ -63,21 +56,13 @@ abstract contract CommonPool is
      * @param _usdtToken USDT token address
      * @param _vault Vault address
      * @param _btcPriceFeed Price feed address
-     * @param _automationRegistry Chainlink automation registry address
      * @param _minBetAmount Minimum bet amount
      */
-    modifier validInitParams(
-        address _usdtToken,
-        address _vault,
-        address _btcPriceFeed,
-        address _automationRegistry,
-        uint256 _minBetAmount
-    ) {
+    modifier validInitParams(address _usdtToken, address _vault, address _btcPriceFeed, uint256 _minBetAmount) {
         if (_usdtToken == address(0)) revert Errors.InvalidUSDTToken();
         if (_vault == address(0)) revert Errors.InvalidVault();
         if (_btcPriceFeed == address(0)) revert Errors.InvalidPriceFeed();
         if (_minBetAmount <= 0) revert Errors.InvalidMinBetAmount();
-        if (_automationRegistry == address(0)) revert Errors.InvalidAutomationRegistry();
         _;
     }
 
@@ -587,9 +572,17 @@ abstract contract CommonPool is
         }
     }
 
+    function addAuthorizedCaller(address caller) external onlyOwner {
+        authorizedCallers[caller] = true;
+    }
+
+    function removeAuthorizedCaller(address caller) external onlyOwner {
+        authorizedCallers[caller] = false;
+    }
+
     // Recommendation: Add more granular permission control
-    modifier onlyAutomation() {
-        require(msg.sender == automationRegistry || msg.sender == owner(), "Not authorized for automation");
+    modifier onlyAuthorized() {
+        require(authorizedCallers[msg.sender] || msg.sender == owner(), "Unauthorized");
         _;
     }
 

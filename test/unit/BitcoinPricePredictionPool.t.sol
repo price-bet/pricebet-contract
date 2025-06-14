@@ -58,7 +58,7 @@ contract BitcoinPricePredictionPoolTest is CommonStorage, Test {
         mockUSDT.approve(address(vault), type(uint256).max);
 
         // Initialize the pool with correct parameter order and count
-        pool.initialize(owner, address(vault), address(mockUSDT), MIN_BET, address(mockOracle), owner);
+        pool.initialize(owner, address(vault), address(mockUSDT), MIN_BET, address(mockOracle));
         pool.replenishPool(INITIAL_POOL);
 
         vm.stopPrank();

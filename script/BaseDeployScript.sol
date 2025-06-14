@@ -19,7 +19,6 @@ abstract contract BaseDeployScript is Script {
     address public owner;
     address public btcPriceFeed;
     address public usdtAddress;
-    address public automationRegistry;
 
     /**
      * @notice Reads environment variables and sets up common deployment parameters for the selected network.
@@ -35,7 +34,6 @@ abstract contract BaseDeployScript is Script {
         string memory ownerPkVar = string.concat(prefix, "_OWNER_PRIVATE_KEY");
         string memory usdtVar = string.concat(prefix, "_USDT_ADDRESS");
         string memory btcFeedVar = string.concat(prefix, "_BTC_PRICE_FEED_ADDRESS");
-        string memory automationVar = string.concat(prefix, "_AUTOMATION_REGISTRY");
         // Read RPC endpoint and create/select fork for testing
         clientChainRPC = vm.envString(rpcVar);
         clientChain = vm.createSelectFork(clientChainRPC);
@@ -82,24 +80,6 @@ abstract contract BaseDeployScript is Script {
                 btcPriceFeed = address(0);
             }
         }
-
-        automationRegistry = vm.envOr(automationVar, address(0));
-        if (automationRegistry != address(0)) {
-            console.log("Using predefined Automation Registry address:", automationRegistry);
-            // Verify if the address has code
-            uint256 codeSize;
-            address registryLocalAddress = automationRegistry;
-            assembly {
-                codeSize := extcodesize(registryLocalAddress)
-            }
-            console.log("Automation Registry address code size:", codeSize);
-            if (codeSize == 0) {
-                console.log("WARNING: Provided Automation Registry address has no code!");
-                // Reset to owner
-                automationRegistry = owner;
-                console.log("Using owner address as Automation Registry:", automationRegistry);
-            }
-        }
     }
 
     /**
@@ -140,14 +120,6 @@ abstract contract BaseDeployScript is Script {
             console.log("Deployer balance:", mockUsdt.balanceOf(deployer));
         } else {
             console.log("Using existing USDT at:", usdtAddress);
-            vm.makePersistent(usdtAddress);
-            // Verify the contract
-            try MockUSDT(usdtAddress).symbol() returns (string memory symbol) {
-                console.log("USDT symbol verified:", symbol);
-            } catch {
-                console.log("Failed to verify USDT symbol - address might not be a valid ERC20");
-                revert("Invalid USDT address");
-            }
         }
         return usdtAddress;
     }
@@ -175,16 +147,15 @@ abstract contract BaseDeployScript is Script {
             // Make the contract persistent
             vm.makePersistent(btcPriceFeed);
             // Optionally, show latest answer for verification
-            try mockOracle.answer() returns (int256 answer) {
-                console.log("MockOracle initial price:", answer);
+            try mockOracle.latestAnswer() returns (int256 answer) {
+                console.log("MockOracle Current price:", answer);
             } catch {
                 console.log("Failed to read initial price from MockOracle.");
             }
         } else {
             console.log("Using existing BTC Price Feed at:", btcPriceFeed);
-            vm.makePersistent(btcPriceFeed);
             // Optionally, verify the contract
-            try MockOracle(btcPriceFeed).answer() returns (int256 answer) {
+            try MockOracle(btcPriceFeed).latestAnswer() returns (int256 answer) {
                 console.log("BTC Price Feed contract verified. Current price:", answer);
             } catch {
                 console.log("Failed to verify BTC Price Feed - address might not be a valid oracle");

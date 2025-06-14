@@ -66,8 +66,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
             PLATFORM_FEE_PERCENTAGE,
             REFERRAL_PERCENTAGE,
             minBetAmount,
-            address(mockOracle),
-            owner
+            address(mockOracle)
         );
         vm.stopPrank();
 
@@ -731,7 +730,7 @@ contract BitcoinOddEvenBettingPoolTest is CommonStorage, Test {
         vm.expectEmit(true, false, false, true);
         emit RoundResulted(roundId, btcPrice, 1, 1);
         vm.expectEmit(true, false, false, true);
-        emit RoundSettled(roundId, 1, 500000);
+        emit RoundSettled(roundId, 5000000, 0, 500000);
         (needed, data) = pool.checkUpkeep("");
         pool.performUpkeep(data);
 

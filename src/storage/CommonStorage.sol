@@ -117,9 +117,6 @@ contract CommonStorage {
     /// @notice Vault contract reference.
     IVault public vault;
 
-    // Store automation registry address
-    address public automationRegistry;
-
     // ---------------------- Configuration Variables ----------------------
 
     /// @notice Current round ID, incremented for each new round.
@@ -149,6 +146,8 @@ contract CommonStorage {
     uint256 public totalPlatformFees;
 
     // ---------------------- Mappings ----------------------
+    mapping(address => bool) public authorizedCallers;
+
     /// @notice User address => their referrer address.
     mapping(address => address) public userReferrers;
 
@@ -259,9 +258,10 @@ contract CommonStorage {
      * @notice Emitted when a round is settled and rewards are distributed.
      * @param roundId The round ID.
      * @param poolTotal The total pool amount for this round.
+     * @param totalDistributed The total amount distributed to users.
      * @param platformFees The platform fees collected from this round.
      */
-    event RoundSettled(uint256 indexed roundId, uint256 poolTotal, uint256 platformFees);
+    event RoundSettled(uint256 indexed roundId, uint256 poolTotal, uint256 totalDistributed, uint256 platformFees);
 
     /// @notice Emitted when a reward is booked for a user.
     event RewardBooked(

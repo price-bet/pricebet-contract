@@ -60,7 +60,6 @@ contract DeployBothScript is BaseDeployScript {
         require(oddEvenPool != address(0), "OddEvenPool deployment failed");
         require(usdtAddress != address(0), "USDT deployment failed");
         require(btcPriceFeed != address(0), "BTC price feed deployment failed");
-        require(automationRegistry != address(0), "Automation registry not set");
 
         console.log("All deployments validated successfully");
     }
@@ -71,24 +70,37 @@ contract DeployBothScript is BaseDeployScript {
      * @return JSON string containing prediction pool deployment information
      */
     function generatePredictionSection() internal view returns (string memory) {
-        return string(
+        // Split into smaller parts to avoid stack depth
+        string memory part1 = string(
             abi.encodePacked(
                 '  "pricePrediction": {\n',
                 '    "vault": "',
                 vm.toString(predictionVault),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part2 = string(
+            abi.encodePacked(
                 '    "pool": "',
                 vm.toString(pricePredictionPool),
                 '",\n',
                 '    "usdt": "',
                 vm.toString(usdtAddress),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part3 = string(
+            abi.encodePacked(
                 '    "btcPriceFeed": "',
                 vm.toString(btcPriceFeed),
-                '",\n',
-                '    "automationRegistry": "',
-                vm.toString(automationRegistry),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part4 = string(
+            abi.encodePacked(
                 '    "currentInitialPoolAmount": ',
                 vm.toString(currentInitialPoolAmount),
                 ",\n",
@@ -98,6 +110,8 @@ contract DeployBothScript is BaseDeployScript {
                 "  }"
             )
         );
+        
+        return string(abi.encodePacked(part1, part2, part3, part4));
     }
 
     /**
@@ -106,27 +120,40 @@ contract DeployBothScript is BaseDeployScript {
      * @return JSON string containing odd-even pool deployment information
      */
     function generateOddEvenSection() internal view returns (string memory) {
-        return string(
+        // Split into smaller parts to avoid stack depth
+        string memory part1 = string(
             abi.encodePacked(
                 '  "oddEven": {\n',
                 '    "vault": "',
                 vm.toString(oddEvenVault),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part2 = string(
+            abi.encodePacked(
                 '    "pool": "',
                 vm.toString(oddEvenPool),
                 '",\n',
                 '    "usdt": "',
                 vm.toString(usdtAddress),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part3 = string(
+            abi.encodePacked(
                 '    "btcPriceFeed": "',
                 vm.toString(btcPriceFeed),
                 '",\n',
-                '    "automationRegistry": "',
-                vm.toString(automationRegistry),
-                '",\n',
                 '    "feePercentage": ',
                 vm.toString(feePercentage),
-                ",\n",
+                ",\n"
+            )
+        );
+        
+        string memory part4 = string(
+            abi.encodePacked(
                 '    "referralBetPercentage": ',
                 vm.toString(referralBetPercentage),
                 ",\n",
@@ -136,6 +163,8 @@ contract DeployBothScript is BaseDeployScript {
                 "  }"
             )
         );
+        
+        return string(abi.encodePacked(part1, part2, part3, part4));
     }
 
     /**
@@ -144,18 +173,29 @@ contract DeployBothScript is BaseDeployScript {
      * @return JSON string containing deployment metadata
      */
     function generateMetadataSection() internal view returns (string memory) {
-        return string(
+        // Split into smaller parts to avoid stack depth
+        string memory part1 = string(
             abi.encodePacked(
                 '  "metadata": {\n',
                 '    "deploymentTimestamp": ',
                 vm.toString(block.timestamp),
-                ",\n",
+                ",\n"
+            )
+        );
+        
+        string memory part2 = string(
+            abi.encodePacked(
                 '    "blockNumber": ',
                 vm.toString(block.number),
                 ",\n",
                 '    "deployer": "',
                 vm.toString(deployer),
-                '",\n',
+                '",\n'
+            )
+        );
+        
+        string memory part3 = string(
+            abi.encodePacked(
                 '    "owner": "',
                 vm.toString(owner),
                 '",\n',
@@ -165,6 +205,8 @@ contract DeployBothScript is BaseDeployScript {
                 "  }"
             )
         );
+        
+        return string(abi.encodePacked(part1, part2, part3));
     }
 
     /**
@@ -173,12 +215,10 @@ contract DeployBothScript is BaseDeployScript {
      * @return Complete JSON string with all deployment information
      */
     function generateDeploymentJSON() internal view returns (string memory) {
-        // Create prediction pool section
+        // Get sections separately to avoid stack depth
         string memory predictionSection = generatePredictionSection();
-
-        // Create odd-even pool section
         string memory oddEvenSection = generateOddEvenSection();
-
+        
         // Combine sections
         return string(abi.encodePacked("{\n", predictionSection, ",\n", oddEvenSection, "\n}"));
     }
@@ -189,9 +229,11 @@ contract DeployBothScript is BaseDeployScript {
      * @return Complete JSON string with deployment information and metadata
      */
     function generateEnhancedJSON() internal view returns (string memory) {
+        // Get sections separately to avoid stack depth
         string memory predictionSection = generatePredictionSection();
         string memory oddEvenSection = generateOddEvenSection();
         string memory metadata = generateMetadataSection();
+        
         return string(abi.encodePacked("{\n", predictionSection, ",\n", oddEvenSection, ",\n", metadata, "\n}"));
     }
 
@@ -213,7 +255,7 @@ contract DeployBothScript is BaseDeployScript {
         console.log("BitcoinPricePredictionPool deployed at:", pricePredictionPool);
 
         // Initialize Prediction Pool and Vault
-        prediction.initialize(owner, predictionVault, usdtAddress, minBetAmountPrice, btcPriceFeed, automationRegistry);
+        prediction.initialize(owner, predictionVault, usdtAddress, minBetAmountPrice, btcPriceFeed);
         vPrediction.initialize(usdtAddress, pricePredictionPool);
         console.log("PricePrediction Pool initialized with minBetAmount:", minBetAmountPrice);
     }
@@ -237,14 +279,7 @@ contract DeployBothScript is BaseDeployScript {
 
         // Initialize Odd-Even Pool and Vault
         oePool.initialize(
-            owner,
-            usdtAddress,
-            oddEvenVault,
-            feePercentage,
-            referralBetPercentage,
-            minBetAmountOddEven,
-            btcPriceFeed,
-            automationRegistry
+            owner, usdtAddress, oddEvenVault, feePercentage, referralBetPercentage, minBetAmountOddEven, btcPriceFeed
         );
         vOddEven.initialize(usdtAddress, oddEvenPool);
         console.log("OddEven Pool initialized with minBetAmount:", minBetAmountOddEven);
@@ -278,7 +313,6 @@ contract DeployBothScript is BaseDeployScript {
         console.log("Deployer Address:", deployer);
         console.log("USDT Address:", usdtAddress);
         console.log("btcPriceFeed:", btcPriceFeed);
-        console.log("Automation Registry:", automationRegistry);
         console.log("PricePrediction Vault:", predictionVault);
         console.log("PricePrediction Pool:", pricePredictionPool);
         console.log("OddEven Vault:", oddEvenVault);
