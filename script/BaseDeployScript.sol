@@ -120,14 +120,6 @@ abstract contract BaseDeployScript is Script {
             console.log("Deployer balance:", mockUsdt.balanceOf(deployer));
         } else {
             console.log("Using existing USDT at:", usdtAddress);
-            vm.makePersistent(usdtAddress);
-            // Verify the contract
-            try MockUSDT(usdtAddress).symbol() returns (string memory symbol) {
-                console.log("USDT symbol verified:", symbol);
-            } catch {
-                console.log("Failed to verify USDT symbol - address might not be a valid ERC20");
-                revert("Invalid USDT address");
-            }
         }
         return usdtAddress;
     }
@@ -162,7 +154,6 @@ abstract contract BaseDeployScript is Script {
             }
         } else {
             console.log("Using existing BTC Price Feed at:", btcPriceFeed);
-            vm.makePersistent(btcPriceFeed);
             // Optionally, verify the contract
             try MockOracle(btcPriceFeed).latestAnswer() returns (int256 answer) {
                 console.log("BTC Price Feed contract verified. Current price:", answer);

@@ -1,15 +1,15 @@
 {
   "pricePrediction": {
-    "vault": "0x379701921e88Bd805Db4aD2c22dBF566E869Ffa4",
-    "pool": "0x4364189Ca0DcC1bAa147755ab5dfC6c6abc0324B",
+    "vault": "0x319a663Ab53575a0d6109130814007a9A3C6C96c",
+    "pool": "0xc8F7D6Fa713d0C723c2827085c9cD0d8BEDfb66A",
     "usdt": "0x7Bf286295914246b86E4fa586A29bDe9D12E822A",
     "btcPriceFeed": "0x491fD333937522e69D1c3FB944fbC5e95eEF9f59",
     "currentInitialPoolAmount": 2000000000,
     "minBetAmount": 1000000
   },
   "oddEven": {
-    "vault": "0xab77e208E24b1a90F4E25B4Ef993d04275ACe5a8",
-    "pool": "0x73D035477D6D6c20f1233a98154C3E746B3752F4",
+    "vault": "0x30605aC87fE5E87Aa4Caa29b1032bd4AF6E176aa",
+    "pool": "0x101516942A0DcD3644326F1107992Db80e6cAf27",
     "usdt": "0x7Bf286295914246b86E4fa586A29bDe9D12E822A",
     "btcPriceFeed": "0x491fD333937522e69D1c3FB944fbC5e95eEF9f59",
     "feePercentage": 500,
@@ -17,8 +17,8 @@
     "minBetAmount": 5000000
   },
   "metadata": {
-    "deploymentTimestamp": 1749837044,
-    "blockNumber": 54677105,
+    "deploymentTimestamp": 1749890566,
+    "blockNumber": 54748468,
     "deployer": "0xD508BF28DacE11acda4A034D3efA6730C5254E01",
     "owner": "0xD508BF28DacE11acda4A034D3efA6730C5254E01",
     "chainId": 97
