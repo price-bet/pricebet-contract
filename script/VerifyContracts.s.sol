@@ -16,7 +16,7 @@ contract VerifyContractsScript is Script {
     // ========================================
     // Modify these flags to control which contracts to verify
     bool constant VERIFY_PREDICTION_VAULT = false; // Prediction Vault verification
-    bool constant VERIFY_PREDICTION_POOL = true; // Prediction Pool verification (DEFAULT: ON)
+    bool constant VERIFY_PREDICTION_POOL = false; // Prediction Pool verification (DEFAULT: ON)
     bool constant VERIFY_ODDEVEN_VAULT = false; // OddEven Vault verification
     bool constant VERIFY_ODDEVEN_POOL = true; // OddEven Pool verification (DEFAULT: ON)
     bool constant VERIFY_BTC_PRICE_FEED = false; // BTC Price Feed verification (external contract)

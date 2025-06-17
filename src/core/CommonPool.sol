@@ -435,15 +435,28 @@ abstract contract CommonPool is
 
     /**
      * @notice Validates the price feed data for correctness and freshness.
-     * @dev Reverts with a custom error if the price is non-positive or if the price data is older than 30 minutes.
+     * @dev Reverts with a custom error if the price is non-positive or if the price data is stale.
+     *      Uses different freshness thresholds based on the network type:
+     *      - Ethereum/BSC mainnet: 30 minutes (1800 seconds) - strict freshness for production
+     *      - Other testnets: 24 hours (86400 seconds) - moderate relaxation for testing
      *      Prevents underflow in block.timestamp subtraction for early blocks.
      * @param price The price value from the feed.
      * @param updatedAt The timestamp when the price was last updated.
      */
     function _checkPriceFeed(int256 price, uint256 updatedAt) internal view {
         if (price <= 0) revert Errors.InvalidPrice();
-        // 30 minutes = 1800 seconds
-        uint256 threshold = block.timestamp > 1800 ? block.timestamp - 1800 : 0;
+
+        // Adjust threshold based on network type
+        uint256 maxAge;
+        if (block.chainid == 1 || block.chainid == 56) {
+            // Ethereum mainnet (1) or BSC mainnet (56): 30 minutes = 1800 seconds
+            maxAge = 1800;
+        } else {
+            // Other testnets: 24 hours = 86400 seconds
+            maxAge = 86400;
+        }
+
+        uint256 threshold = block.timestamp > maxAge ? block.timestamp - maxAge : 0;
         if (updatedAt < threshold) revert Errors.StalePrice();
     }
 
