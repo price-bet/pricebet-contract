@@ -702,7 +702,7 @@ contract BitcoinPricePredictionPool is
      * @dev Ensures each operation is only executed once for a given round and state
      * @param performData Encoded action data
      */
-    function performUpkeep(bytes calldata performData) external override {
+    function performUpkeep(bytes calldata performData) external override onlyAuthorized {
         _handleAutomation(performData);
     }
 }
